@@ -1,0 +1,19 @@
+# build output
+*.exe
+*.dll
+centurion
+centurion_headless
+opencent
+opencent-headless
+build/
+.idea/
+# headless test output
+*.rgb
+*.pcm
+# game data and saves never belong here
+*.CSV
+*.OVL
+# zig build output
+zig-out/
+.zig-cache/
+zig-cache/

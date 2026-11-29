@@ -1,0 +1,773 @@
+//! End Turn: port of root 0x09BA (year processing) and the routines it calls: revolts 0x0D13,
+//! enemy armies 0x4C44 / 0x4DD5 / 0x4E4D / 0x4EE1 / 0x4F47, random events 0x1E96, games
+//! requests 0x21A2, prestige 0x7354, rank 0x7302. Game state is read and
+//! written in DGROUP at the original addresses, so saves stay compatible. The arithmetic keeps
+//! the original's 8- and 16-bit widths (and its overflows).
+//!
+//! Battles: land ovl2 0xDF54 (battle), naval ovl5 0xB15A (naval).
+
+const std = @import("std");
+const E = @import("engine.zig");
+const ds = @import("ds.zig");
+
+const ROMAN_HUNDREDS = 0x4F82; // string pointers for Roman numerals
+const ROMAN_TENS = 0x4F6E;
+const ROMAN_ONES = 0x4F5A;
+const ROMAN_MAX = 999;
+// revolts (root 0x0D13): message parts, string pointers
+const MSG_REBELLION_IN = 0x1B4; // "A Rebellion in "
+const MSG_REBELLION_END = 0x1B8; // "!!\n"
+const MSG_MEETS_REBELS = 0x1BE; // " meets the rebel army on the field of battle."
+const MSG_REBELS_IN = 0x1C0; // "Rebellious citizens in "
+const MSG_LOST_PROVINCE = 0x1C4; // "throw off the Roman yoke! You have lost a province."
+const MSG_REVOLT_IN = 0x1C6; // "The Revolt in "
+const MSG_FAILS = 0x1CA; // " Fails!"
+// enemies (root 0x4C44, 0x4DD5, 0x4E4D)
+const INVASION_CHANCE = 0x3D9C; // u8 % per year, +10 a year up to 50, reset to 10
+const RISING_CHANCE = 0x3D52; // u8 % that a free province rises, by owned / 5
+const GREAT_ENEMY_PCT = 0x3D2E; // u8 x 7 per era: chance of each great enemy
+const GREAT_ENEMY_LOC = 0x3D58; // u8 where each great enemy appears
+const GREAT_ENEMY_HOME = 0x3D60; // u8 its home province
+const N_GREAT_ENEMIES = 7;
+const FIRST_RISING = 7; // enemy armies 7-10 are risings of free provinces
+const MSG_ARMY_FROM = 0x3D7A; // "An army from " ... " invades " ... " meets the enemy on the "
+const MSG_INVADES = 0x3D7E;
+const MSG_NEWLINE = 0x3D82;
+const MSG_MEETS_ENEMY = 0x3D88;
+const MSG_FIELD = 0x3D8C; // "field of battle."
+const MSG_WAVES = 0x3D8E; // "rolling waves of destiny."
+// random events (root 0x1E96)
+const EVENTS = 0x0F02; // {u8 kind (0 once, 1 repeatable), s8 prestige, s8 talents} x 19
+const N_EVENTS = 19;
+const EVENT_HAPPENED = 0x0EDC; // u16 per event: 0xFFFF after a one-off event
+const EVENT_TEXTS = 0x0F48; // string pointers
+const EV_STORM_AT_SEA = 0;
+const EV_STORM_ANCHOR = 1;
+const EV_PROMOTION = 2;
+const EV_DISEASE = 3;
+const EVENT_CHANCE = 20; // % per year
+const MSG_STORMS = 0x0F3C; // "Storms rage across Mare Nostrum!!  The navy "
+const MSG_SHIPS_LOST = 0x0F3E; // " ships are lost."
+const MSG_CAUGHT = 0x0F40; // "is caught at sea!  "
+const MSG_AT_ANCHOR = 0x0F42; // "rides at anchor but "
+const MSG_DISEASE = 0x0F44; // "A mysterious disease decimates your legion in "
+const MSG_TENTH_MAN = 0x0F46;
+const STORM_SEA_END = 0x22; // storms hit fleets in seas 27-33
+const TALENTS_HALF = -128; // event talents: lose half this year's tribute
+const TALENTS_ALL = 127; // ... or all of it
+const RANK_CAESAR = 8;
+const MAX_STATUS = 4; // promotion stops at citizens
+
+/// Truncations to the original's widths.
+inline fn u8of(v: anytype) u8 {
+    return @truncate(@as(u32, @bitCast(@as(i32, v))));
+}
+inline fn u16of(v: anytype) u16 {
+    return @truncate(@as(u32, @bitCast(@as(i32, v))));
+}
+inline fn s8(v: u8) i32 {
+    return @as(i8, @bitCast(v));
+}
+
+/// Name of province p.
+fn provName(p: i32) []const u8 {
+    return strAt(ds.PROVINCE_NAMES + 2 * @as(u32, @intCast(p)));
+}
+/// The string a DGROUP string pointer points to.
+fn strAt(ptr_off: u32) []const u8 {
+    return E.dsStr(E.dsU16(ptr_off));
+}
+fn prov8(p: i32, f: u32) u8 {
+    return E.dsU8(ds.PROV(p, f));
+}
+fn prov16(p: i32, f: u32) u16 {
+    return E.dsU16(ds.PROV(p, f));
+}
+fn provs16(p: i32, f: u32) i32 {
+    return E.dsS16(ds.PROV(p, f));
+}
+fn leg8(i: i32, f: u32) u8 {
+    return E.dsU8(ds.LEG(i, f));
+}
+fn flt8(f: i32, fld: u32) u8 {
+    return E.dsU8(ds.FLT(f, fld));
+}
+fn shipsAddr(f: i32, t: u32) u32 {
+    return ds.FLT(f, ds.FL_SHIPS + 2 * t);
+}
+
+/// min(v + d, cap) (root 0x04FA).
+fn addCap(v: i32, d: i32, cap: i32) i32 {
+    return @min(v + d, cap);
+}
+/// max(v - d, floor) (root 0x050F).
+fn subFloor(v: i32, d: i32, lim: i32) i32 {
+    return @max(v - d, lim);
+}
+
+/// Changes prestige by d, kept within 0..PRESTIGE_MAX.
+pub fn prestige(d: i32) void { // root 0x7354
+    const s: i32 = E.dsS16(ds.PRESTIGE);
+    E.dsW16(ds.PRESTIGE, u16of(if (d >= 0) addCap(s, d, ds.PRESTIGE_MAX) else subFloor(s, -d, 0)));
+}
+
+/// Recomputes the rank from prestige (never lowered; Caesar only while every province is
+/// Roman).
+fn rankUpdate() void { // root 0x7302
+    var i: u32 = 0;
+    while (i < RANK_CAESAR and E.dsS16(ds.RANK_THRESHOLDS + 2 * i) < E.dsS16(ds.PRESTIGE)) i += 1;
+    if (E.dsU8(ds.RANK) < i) E.dsW8(ds.RANK, @intCast(i));
+    if (E.dsU8(ds.RANK) == RANK_CAESAR) { // Caesar needs every province
+        var p: i32 = 0;
+        while (p < ds.N_PROVINCES) : (p += 1) {
+            if (prov8(p, ds.PV_STATUS) == 0) {
+                E.dsW8(ds.RANK, RANK_CAESAR - 1);
+                break;
+            }
+        }
+    }
+}
+
+var s_roman: E.Text(24) = .{}; // DS:0xC072
+
+/// Formats n (0-999) as a Roman numeral.
+pub fn roman(n: u32) []const u8 { // root 0x675C -> DS:0xC072
+    s_roman = .{};
+    if (n > ROMAN_MAX) return s_roman.s(E.dsStr(ds.STR_OOPS)).z();
+    return s_roman.s(strAt(ROMAN_HUNDREDS + 2 * (n / 100))).s(strAt(ROMAN_TENS + 2 * (n / 10 % 10)))
+        .s(strAt(ROMAN_ONES + 2 * (n % 10))).z();
+}
+
+/// Distance of a location to Rome (provinces and seas have separate tables).
+fn distToRome(loc: i32) i32 { // province +0x1E, seas DS:0x3D55
+    return if (loc < ds.FIRST_SEA) prov8(loc, ds.PV_DIST_ROME) else E.dsU8(ds.SEA_DIST_ROME + @as(u32, @intCast(loc)));
+}
+
+/// Popularity after losing a province: |(5 - status) * pop| / 4 (0x0D38, 0x5195).
+fn losePopularity(status: i32) void {
+    const v = (5 - status) * E.dsU8(ds.POPULARITY);
+    E.dsW8(ds.POPULARITY, u8of(@as(i32, @intCast(@abs(v))) >> 2));
+}
+
+/// Prestige lost with a province: 5 for the small ones, 30 for Aegyptus, 15 otherwise.
+fn lostPrestige(p: i32) void {
+    prestige(if (p > 5) -5 else if (p == ds.AEGYPTUS) -30 else -15);
+}
+/// Prestige won with a province.
+fn wonPrestige(p: i32) void {
+    prestige(if (p > 5) 5 else if (p == ds.AEGYPTUS) 30 else 15);
+}
+
+// ---- legions and fleets ----
+
+/// Disbands legion i; its commander becomes available again.
+pub fn legionDestroy(i: i32) void { // root 0x4814
+    E.dsW8(ds.LEG(i, ds.LG_TYPE), ds.NONE);
+    const cmd = leg8(i, ds.LG_COMMANDER);
+    if (cmd < ds.N_COMMANDERS and E.dsU8(ds.CMD(cmd, ds.CM_STATE)) != ds.CS_DEAD) E.dsW8(ds.CMD(cmd, ds.CM_STATE), ds.CS_AVAILABLE);
+    E.dsW8(ds.LEG(i, ds.LG_LOCATION), ds.NONE);
+    const f = leg8(i, ds.LG_FLEET);
+    if (f != ds.NONE) {
+        E.dsW8(ds.FLT(f, ds.FL_LEGION), ds.NONE);
+        E.dsW8(ds.LEG(i, ds.LG_FLEET), ds.NONE);
+    }
+}
+
+/// Gives legion i a random available commander.
+pub fn assignCommander(i: i32) void { // root 0x4731
+    if (leg8(i, ds.LG_TYPE) == ds.NONE) return;
+    var cand: [ds.N_COMMANDERS]u8 = undefined;
+    var n: usize = 0;
+    var cm: u8 = 0;
+    while (cm < ds.N_COMMANDERS) : (cm += 1) {
+        if (E.dsU8(ds.CMD(cm, ds.CM_STATE)) == ds.CS_AVAILABLE) {
+            cand[n] = cm;
+            n += 1;
+        }
+    }
+    if (n == 0) {
+        cm = 0;
+        while (cm < ds.N_COMMANDERS) : (cm += 1) {
+            if (E.dsU8(ds.CMD(cm, ds.CM_STATE)) != 0) {
+                E.dsW8(ds.CMD(cm, ds.CM_STATE), ds.CS_AVAILABLE);
+                cand[n] = cm;
+                n += 1;
+            }
+        }
+    }
+    if (n == 0) return; // (the original reads garbage here)
+    const chosen = cand[@intCast(E.rng(@intCast(n)))];
+    E.dsW8(ds.LEG(i, ds.LG_COMMANDER), chosen);
+    E.dsW8(ds.CMD(chosen, ds.CM_STATE), ds.CS_SERVING);
+    var b: E.Text(160) = .{};
+    _ = b.s(strAt(ds.CMD(chosen, ds.CM_NAME))).s(E.dsStr(ds.STR_IS_ASSIGNED_TO_COMMAND))
+        .s(roman(leg8(i, ds.LG_NUMBER))).s(E.dsStr(ds.LEG(i, ds.LG_NAME)));
+    E.messageBox(b.z());
+}
+
+/// Fleet capacity for a legion on board (root 0x3A30); cavalry counts four times. Returns the
+/// men left behind.
+pub fn fleetLoad(f: i32, i: i32, cav: *u32, inf: *u32) i32 {
+    var cap: u32 = 0;
+    var t: u32 = 0;
+    while (t < ds.N_SHIP_TYPES) : (t += 1) cap +%= @as(u32, E.dsU16(shipsAddr(f, t))) * E.dsU8(ds.SHIP_CAPACITY + t);
+    var room: u32 = @min(cap, ds.MAX_ON_BOARD);
+    var left: u32 = 0;
+    cav.* = E.dsU16(ds.LEG(i, ds.LG_CAV));
+    inf.* = E.dsU16(ds.LEG(i, ds.LG_INF));
+    if (@as(u16, @truncate(cav.* *% ds.CAV_SPACE)) >= room) {
+        left = cav.* -% room / ds.CAV_SPACE;
+        cav.* = room / ds.CAV_SPACE;
+        room = 0;
+    } else room -%= cav.* *% ds.CAV_SPACE;
+    if (inf.* >= room) {
+        left +%= inf.* - room;
+        inf.* = room;
+    }
+    return @bitCast(left);
+}
+
+/// Enemy fleets based in province p are re-formed (root 0x5444).
+fn reformFleets(p: i32) void {
+    var k: u32 = 0;
+    while (k < ds.N_FLEETS - ds.FIRST_ENEMY_FLEET) : (k += 1) {
+        const f: i32 = @intCast(ds.FIRST_ENEMY_FLEET + k);
+        if (flt8(f, ds.FL_HOME) != p) continue;
+        var total: u32 = 0;
+        var t: u32 = 0;
+        while (t < ds.N_SHIP_TYPES) : (t += 1) {
+            total += E.dsU16(shipsAddr(f, t));
+            E.dsW16(shipsAddr(f, t), 0);
+        }
+        const ty: u32 = E.dsU16(ds.ENEMY_FLEET_TYPE + 2 * k);
+        E.dsW16(shipsAddr(f, ty), E.dsU16(ds.ENEMY_FLEET_MAX + 2 * k));
+        if (total == 0) E.dsW16(shipsAddr(f, ty), E.dsU16(shipsAddr(f, ty)) / 5);
+        E.dsW8(ds.FLT(f, ds.FL_STATUS), ds.US_READY);
+    }
+}
+
+// ---- battles ----
+
+/// ovl2 0xDF54(location, legion, enemy): nonzero = Rome wins. enemy 0xFF = rebels.
+pub fn battleLand(loc: i32, legion: i32, enemy: i32) i32 {
+    return E.landBattle(loc, legion, enemy);
+}
+
+/// ovl5 0xB15A(Roman fleet, enemy fleet; 6 = an army at sea, set up by root 0x5344): NB_x bits.
+pub fn battleNaval(f: i32, ef: i32, army: i32) i32 {
+    if (ef == ds.ARMY_AT_SEA) E.armyFleet(army);
+    return E.navalBattle(f, ef);
+}
+
+/// Our fleet retreats to a neighbouring sea no farther from Rome without enemy ships (root
+/// 0x5264).
+pub fn fleetRetreat(f: i32) void {
+    const loc: i32 = flt8(f, ds.FL_SEA);
+    const d = E.dsU8(ds.SEA_DIST_ROME + @as(u32, @intCast(loc)));
+    for (0..ds.N_NEIGHBOURS) |k| {
+        const n: i32 = E.dsU8(ds.NEIGHBOUR(loc, k));
+        if (n == ds.NONE or n < ds.FIRST_SEA or E.dsU8(ds.SEA_DIST_ROME + @as(u32, @intCast(n))) > d) continue;
+        var blocked = false;
+        var e: i32 = ds.FIRST_ENEMY_FLEET;
+        while (e < ds.N_FLEETS) : (e += 1) {
+            if (flt8(e, ds.FL_SEA) == n and flt8(e, ds.FL_STATUS) != ds.NONE) blocked = true;
+        }
+        if (blocked) continue;
+        E.dsW8(ds.FLT(f, ds.FL_SEA), @intCast(n));
+        E.dsW8(ds.FLT(f, ds.FL_STATUS), ds.US_MOVED);
+        if (flt8(f, ds.FL_LEGION) != ds.NONE) E.dsW8(ds.LEG(flt8(f, ds.FL_LEGION), ds.LG_LOCATION), @intCast(n));
+        return;
+    }
+    E.messageBox(E.dsStr(ds.STR_YOUR_FLEET_HAS_NOWHERE_TO));
+    E.dsW8(ds.FLT(f, ds.FL_STATUS), ds.NONE);
+    if (flt8(f, ds.FL_LEGION) != ds.NONE) legionDestroy(flt8(f, ds.FL_LEGION));
+}
+
+// ---- revolts (root 0x0D13) ----
+
+/// Checks province p for a revolt; the legions there fight the rebels.
+fn revolt(p: i32) void {
+    const margin: i8 = @bitCast(prov8(p, ds.PV_UNREST) -% prov8(p, ds.PV_MORALE_BASE));
+    if (margin <= @as(i8, @bitCast(prov8(p, ds.PV_LOYALTY)))) return;
+    losePopularity(prov8(p, ds.PV_STATUS));
+    lostPrestige(p);
+    E.dsW8(ds.PROV(p, ds.PV_STATUS), 0);
+    E.dsW8(ds.PROV(p, ds.PV_REVOLT), ds.NONE);
+    E.dsW16(ds.PROV(p, ds.PV_INF), u16of(20 * s8(prov8(p, ds.PV_UNREST)) + prov16(p, ds.PV_MANPOWER))); // rebel army
+    E.dsW16(ds.PROV(p, ds.PV_CAV), 0);
+    var i: i32 = 0;
+    while (i < ds.N_LEGIONS) : (i += 1) {
+        if (leg8(i, ds.LG_LOCATION) != p) continue;
+        var b: E.Text(256) = .{};
+        _ = b.s(strAt(MSG_REBELLION_IN)).s(provName(p)).s(strAt(MSG_REBELLION_END))
+            .s(roman(leg8(i, ds.LG_NUMBER))).s(E.dsStr(ds.LEG(i, ds.LG_NAME))).s(strAt(MSG_MEETS_REBELS));
+        E.messageBox(b.z()); // "A Rebellion in ...!!"
+        if (battleLand(p, i, ds.REBELS) != 0) {
+            E.dsW8(ds.PROV(p, ds.PV_STATUS), ds.ST_OCCUPIED);
+            E.dsW8(ds.PROV(p, ds.PV_REVOLT), 0);
+            wonPrestige(p);
+            break;
+        }
+        legionDestroy(i);
+        E.mapDrawAt(p);
+    }
+    var b: E.Text(256) = .{};
+    if (prov8(p, ds.PV_REVOLT) == 0) {
+        _ = b.s(strAt(MSG_REVOLT_IN)).s(provName(p)).s(strAt(MSG_FAILS));
+    } else {
+        reformFleets(p);
+        _ = b.s(strAt(MSG_REBELS_IN)).s(provName(p)).s(strAt(MSG_LOST_PROVINCE));
+    }
+    E.messageBox(b.z());
+}
+
+// ---- enemy armies ----
+
+/// Puts enemy army e in a free province with its home province's troops.
+fn enemyPlace(e: i32, loc: i32, home: i32) void { // root 0x4EE1
+    if (prov8(loc, ds.PV_STATUS) != 0) return;
+    E.dsW8(ds.ENM(e, ds.EN_LOCATION), @intCast(loc));
+    E.dsW16(ds.ENM(e, ds.EN_HOME), @intCast(home));
+    E.dsW16(ds.ENM(e, ds.EN_INF), prov16(loc, ds.PV_INF_MAX));
+    E.dsW16(ds.ENM(e, ds.EN_CAV), prov16(loc, ds.PV_CAV_MAX));
+    E.dsW8(ds.ENM(e, ds.EN_ELEPHANTS), prov8(loc, ds.PV_ELEPHANTS));
+    E.dsW8(ds.ENM(e, ds.EN_AGGRESSION), prov8(loc, ds.PV_AGGRESSION));
+    E.dsW8(ds.ENM(e, ds.EN_COURAGE), prov8(loc, ds.PV_COURAGE));
+    E.dsW16(ds.ENM(e, ds.EN_ACTIVE), ds.FLAG_ON); // active
+}
+
+/// Whether enemy army e exists.
+fn active(e: i32) bool {
+    return E.dsU16(ds.ENM(e, ds.EN_ACTIVE)) != 0;
+}
+
+/// A free province rises: a new wandering or marching army in enemy slots 7-10.
+fn spawnNative() void { // root 0x4E4D
+    var e: i32 = FIRST_RISING;
+    while (e < ds.N_LAND_ENEMIES and active(e)) e += 1;
+    if (e >= ds.N_LAND_ENEMIES) return;
+    var any = false;
+    var p: i32 = 1;
+    while (p < ds.FIRST_SEA) : (p += 1) {
+        if (prov8(p, ds.PV_STATUS) == 0) any = true;
+    }
+    if (!any) return;
+    p = E.rng(ds.N_PROVINCES - 1) + 1; // not Italia
+    while (prov8(p, ds.PV_STATUS) != 0) p = E.rng(ds.N_PROVINCES - 1) + 1;
+    E.dsW8(ds.ENM(e, ds.EN_TYPE), if (E.rng(10) > 4) ds.ET_TO_ROME else ds.ET_WANDERS);
+    enemyPlace(e, p, p);
+}
+
+/// A great enemy invades (chances by era): Carthage, the Gauls, ...
+fn spawnForeign() void { // root 0x4DD5
+    const g: u32 = @min((@as(u32, E.dsU16(ds.TURNS)) -% 5) >> 3, 4);
+    const r = E.rng(100);
+    var sum: i32 = 0;
+    var e: u32 = 0;
+    while (e < N_GREAT_ENEMIES) : (e += 1) {
+        sum += E.dsU8(GREAT_ENEMY_PCT + N_GREAT_ENEMIES * g + e);
+        if (sum > r) break;
+    }
+    const ei: i32 = @intCast(e);
+    if (active(ei)) return spawnNative();
+    E.dsW8(ds.ENM(ei, ds.EN_TYPE), ds.ET_TO_ROME);
+    enemyPlace(ei, E.dsU8(GREAT_ENEMY_LOC + e), E.dsU8(GREAT_ENEMY_HOME + e));
+}
+
+/// Shows the "An army from ... invades ..." message before a battle.
+pub fn battleMessage(e: i32, loc: i32, num: i32, name: []const u8) void { // root 0x4BCC
+    var b: E.Text(256) = .{};
+    _ = b.s(strAt(MSG_ARMY_FROM)).s(provName(E.dsU16(ds.ENM(e, ds.EN_HOME)))).s(strAt(MSG_INVADES))
+        .s(provName(loc)).s(strAt(MSG_NEWLINE)).s(roman(@bitCast(num))).s(name).s(strAt(MSG_MEETS_ENEMY))
+        .s(if (loc >= ds.FIRST_SEA) strAt(MSG_WAVES) else strAt(MSG_FIELD));
+    E.messageBox(b.z());
+}
+
+/// Moves an enemy army: wanderers to any neighbour, the others towards Rome; fights what is
+/// there.
+fn enemyMove(e: i32) void { // root 0x4F47
+    const loc: i32 = E.dsU8(ds.ENM(e, ds.EN_LOCATION));
+    var cand: [ds.N_NEIGHBOURS]i32 = undefined;
+    var n: usize = 0;
+    if (E.dsU8(ds.ENM(e, ds.EN_TYPE)) == ds.ET_WANDERS) { // wanders to any neighbour
+        for (0..ds.N_NEIGHBOURS) |k| {
+            const nb: i32 = E.dsU8(ds.NEIGHBOUR(loc, k));
+            if (nb != ds.NONE) {
+                cand[n] = nb;
+                n += 1;
+            }
+        }
+    } else {
+        if (loc == ds.ITALIA) { // (the original continues with garbage)
+            E.dsW16(ds.ENM(e, ds.EN_ACTIVE), 0);
+            return;
+        }
+        const d = distToRome(loc);
+        for (0..ds.N_NEIGHBOURS) |k| {
+            const nb: i32 = E.dsU8(ds.NEIGHBOUR(loc, k));
+            if (nb != ds.NONE and distToRome(nb) < d) {
+                cand[n] = nb;
+                n += 1;
+            }
+        }
+    }
+    if (n == 0) return; // (the original reads garbage here)
+    const to = cand[@intCast(E.rng(@intCast(n)))];
+
+    if (to >= ds.FIRST_SEA) { // at sea: meets the Roman fleets
+        E.dsW8(ds.ENM(e, ds.EN_LOCATION), @intCast(to));
+        var f: i32 = 0;
+        while (f < ds.N_ROMAN_FLEETS) : (f += 1) {
+            if (flt8(f, ds.FL_STATUS) == ds.NONE or flt8(f, ds.FL_SEA) != to) continue;
+            battleMessage(e, to, 0, strAt(ds.FLEET_NAMES + 2 * @as(u32, @intCast(f))));
+            const r = battleNaval(f, ds.ARMY_AT_SEA, e); // 0x5344 sets up fleet record 6
+            if (r & E.NB_ENEMY_GONE != 0) return;
+            if (r & E.NB_RETREAT != 0) fleetRetreat(f);
+        }
+        return;
+    }
+    const G = ds.GARRISON;
+    if (to == ds.ITALIA) { // Rome's own garrison, legion record 12
+        E.dsW8(ds.LEG(G, ds.LG_COURAGE), prov8(ds.ITALIA, ds.PV_COURAGE));
+        E.dsW8(ds.LEG(G, ds.LG_TYPE), ds.LT_ARMY);
+        E.dsW8(ds.LEG(G, ds.LG_FLEET), ds.NONE);
+        E.dsW8(ds.LEG(G, ds.LG_NUMBER), 0);
+        E.dsW8(ds.LEG(G, ds.LG_LOCATION), 0);
+        E.dsW8(ds.LEG(G, ds.LG_STATUS), 0);
+        E.dsW8(ds.LEG(G, ds.LG_MET_ELEPHANTS), 0);
+        E.dsW8(ds.LEG(G, ds.LG_HOME), 0);
+    }
+    var i: i32 = 0;
+    while (i < ds.N_LEGIONS) : (i += 1) {
+        if (leg8(i, ds.LG_TYPE) == ds.NONE or leg8(i, ds.LG_LOCATION) != to) continue;
+        battleMessage(e, to, leg8(i, ds.LG_NUMBER), E.dsStr(ds.LEG(i, ds.LG_NAME)));
+        if (battleLand(to, i, e) != 0) {
+            E.dsW16(ds.ENM(e, ds.EN_ACTIVE), 0);
+            break;
+        }
+    }
+    if (to == ds.ITALIA and active(e) and prov8(ds.ITALIA, ds.PV_STATUS) != 0) {
+        var b: E.Text(160) = .{};
+        _ = b.s(E.dsStr(ds.STR_THE_MARAUDING_ARMY_OF)).s(provName(E.dsU16(ds.ENM(e, ds.EN_HOME)))).s(E.dsStr(ds.STR_MEETS_THE_ROMAN_GARRISON));
+        E.messageBox(b.z()); // "The Marauding Army of ... Meets the Roman Garrison"
+        const cmd = leg8(G, ds.LG_COMMANDER);
+        if (cmd == ds.NONE or E.dsU8(ds.CMD(cmd, ds.CM_STATE)) == ds.CS_SERVING) assignCommander(G);
+        E.dsW16(ds.LEG(G, ds.LG_INF), prov16(ds.ITALIA, ds.PV_INF));
+        E.dsW16(ds.LEG(G, ds.LG_CAV), prov16(ds.ITALIA, ds.PV_CAV));
+        if (battleLand(0, G, e) != 0) {
+            E.dsW16(ds.PROV(ds.ITALIA, ds.PV_INF), E.dsU16(ds.LEG(G, ds.LG_INF)));
+            E.dsW16(ds.PROV(ds.ITALIA, ds.PV_CAV), E.dsU16(ds.LEG(G, ds.LG_CAV)));
+            E.dsW16(ds.ENM(e, ds.EN_ACTIVE), 0);
+        }
+    }
+    if (!active(e)) return;
+    i = 0;
+    while (i < ds.N_LEGIONS) : (i += 1) {
+        if (leg8(i, ds.LG_LOCATION) == to) legionDestroy(i);
+    }
+    E.dsW8(ds.ENM(e, ds.EN_LOCATION), @intCast(to));
+    const st = prov8(to, ds.PV_STATUS);
+    if (st == 0) return;
+    losePopularity(st); // the province falls
+    E.dsW8(ds.PROV(to, ds.PV_REVOLT), ds.NONE);
+    E.dsW8(ds.PROV(to, ds.PV_STATUS), 0);
+    reformFleets(to);
+    lostPrestige(to);
+}
+
+/// The enemies' part of the year: moves, invasions, risings, regrowth and enemy fleets.
+fn enemiesTurn() void { // root 0x4C44
+    if (E.dsU16(ds.TURNS) < 5) return;
+    var e: i32 = 0;
+    while (e < ds.N_LAND_ENEMIES) : (e += 1) {
+        if (active(e)) enemyMove(e);
+    }
+    E.dsW8(INVASION_CHANCE, u8of(addCap(E.dsU8(INVASION_CHANCE), 10, 50)));
+    if (E.rng(100) < E.dsU8(INVASION_CHANCE)) {
+        spawnForeign();
+        E.dsW8(INVASION_CHANCE, 10);
+    } else {
+        var n: u32 = 0;
+        var p: i32 = 0;
+        while (p < ds.N_PROVINCES) : (p += 1) {
+            if (prov8(p, ds.PV_STATUS) != 0) n += 1;
+        }
+        if (E.dsU8(RISING_CHANCE + n / 5) > E.rng(100)) spawnNative();
+    }
+    e = 0;
+    while (e < ds.N_LAND_ENEMIES) : (e += 1) { // armies regain strength
+        if (!active(e)) continue;
+        const h: i32 = E.dsU16(ds.ENM(e, ds.EN_HOME));
+        E.dsW16(ds.ENM(e, ds.EN_INF), @truncate(@min(@as(u32, prov16(h, ds.PV_INF_MAX)), @as(u32, E.dsU16(ds.ENM(e, ds.EN_INF))) + 100)));
+        E.dsW16(ds.ENM(e, ds.EN_CAV), @truncate(@min(@as(u32, prov16(h, ds.PV_CAV_MAX)), @as(u32, E.dsU16(ds.ENM(e, ds.EN_CAV))) + 20)));
+    }
+    var k: u32 = 0;
+    while (k < ds.N_FLEETS - ds.FIRST_ENEMY_FLEET) : (k += 1) { // enemy fleets 3-5 grow; crews -> armies 11-13
+        const f: i32 = @intCast(ds.FIRST_ENEMY_FLEET + k);
+        const en: i32 = @intCast(ds.FIRST_FLEET_CREW + k);
+        if (flt8(f, ds.FL_STATUS) == ds.NONE) continue;
+        const t: u32 = E.dsU16(ds.ENEMY_FLEET_TYPE + 2 * k);
+        var cap: u32 = @min(@as(u32, E.dsU16(ds.ENM(en, ds.EN_INF))) + 100, 8000);
+        if (E.dsU16(shipsAddr(f, t)) < E.dsU16(ds.ENEMY_FLEET_MAX + 2 * k)) E.dsW16(shipsAddr(f, t), E.dsU16(shipsAddr(f, t)) +% 1);
+        const n_ships: u32 = E.dsU16(shipsAddr(f, t));
+        const men: u32 = @as(u16, @truncate(n_ships *% E.dsU8(ds.SHIP_CAPACITY + t)));
+        cap = @min(cap, men);
+        E.dsW16(ds.ENM(en, ds.EN_INF), @truncate(cap));
+        if (n_ships != 0) E.dsW8(ds.FLT(f, ds.FL_MEN_PER_SHIP), @truncate(cap / n_ships));
+    }
+}
+
+// ---- games requests (root 0x21A2) and random events (root 0x1E96) ----
+
+/// Rome or a governor may demand games; the chances grow every year.
+fn gamesRequests() void {
+    if (E.dsU16(ds.GAMES_WANTED_GOV) == 0 and E.rng(100) < s8(E.dsU8(ds.GAMES_CHANCE_ROME))) E.dsW16(ds.GAMES_WANTED_ROME, ds.FLAG_ON);
+    if (E.dsU16(ds.GAMES_WANTED_ROME) == 0 and E.rng(100) < s8(E.dsU8(ds.GAMES_CHANCE_GOV))) E.dsW16(ds.GAMES_WANTED_GOV, ds.FLAG_ON);
+    E.dsW8(ds.GAMES_CHANCE_ROME, u8of(addCap(s8(E.dsU8(ds.GAMES_CHANCE_ROME)), 5, 100)));
+    E.dsW8(ds.GAMES_CHANCE_GOV, u8of(addCap(s8(E.dsU8(ds.GAMES_CHANCE_GOV)), 5, 100)));
+    if (E.dsU16(ds.GAMES_WANTED_ROME) != 0) { // Rome wants games
+        if (prov8(ds.ITALIA, ds.PV_STATUS) == ds.ST_CITIZENS) E.messageBox(E.dsStr(ds.STR_THE_PEOPLE_OF_ROME_ARE_BORED));
+        return;
+    }
+    if (E.dsU16(ds.GAMES_WANTED_GOV) == 0) return;
+    if (E.dsU8(ds.GAMES_GOVERNOR) == 0) { // pick a governor
+        var n: i32 = 0;
+        var p: i32 = 1;
+        while (p < ds.FIRST_SEA) : (p += 1) {
+            if (prov8(p, ds.PV_STATUS) != 0) n += 1;
+        }
+        if (n > 0) {
+            var r: i32 = s8(u8of(E.rng(n)));
+            E.dsW8(ds.GAMES_GOVERNOR, 1);
+            p = 1;
+            while (p < ds.FIRST_SEA) : (p += 1) {
+                if (prov8(p, ds.PV_STATUS) == 0) continue;
+                if (r == 0) {
+                    E.dsW8(ds.GAMES_GOVERNOR, @intCast(p));
+                    break;
+                }
+                r -= 1;
+            }
+        }
+    }
+    if (E.dsU8(ds.GAMES_GOVERNOR) != 0) {
+        var b: E.Text(200) = .{};
+        _ = b.s(E.dsStr(ds.STR_THE_GOVERNOR_OF)).s(provName(s8(E.dsU8(ds.GAMES_GOVERNOR)))).s(E.dsStr(ds.STR_REQUESTS_THAT_GAMES_BE_HELD));
+        E.messageBox(b.z());
+    } else E.dsW16(ds.GAMES_WANTED_GOV, 0);
+}
+
+/// A storm: each Roman fleet at sea loses pct% of its ships (and the men they carried).
+fn storm(pct: u32) u32 { // events 0/1: ships lost at sea
+    var lost: u32 = 0;
+    var f: i32 = 0;
+    while (f < ds.N_ROMAN_FLEETS) : (f += 1) {
+        if (flt8(f, ds.FL_STATUS) == ds.NONE or flt8(f, ds.FL_SEA) >= STORM_SEA_END) continue;
+        var left: u32 = 0;
+        var t: u32 = 0;
+        while (t < ds.N_SHIP_TYPES) : (t += 1) {
+            const cnt: u32 = E.dsU16(shipsAddr(f, t));
+            if (cnt == 0) continue;
+            var l = cnt * pct / 100;
+            if (l == 1) l = 2;
+            lost +%= l;
+            E.dsW16(shipsAddr(f, t), @truncate(cnt -% l));
+            left +%= @as(u16, @truncate(cnt -% l));
+        }
+        const i = flt8(f, ds.FL_LEGION);
+        if (i == ds.NONE) continue;
+        var cav: u32 = 0;
+        var inf: u32 = 0;
+        _ = fleetLoad(f, i, &cav, &inf); // men who no longer fit are lost
+        E.dsW16(ds.LEG(i, ds.LG_CAV), @truncate(cav));
+        E.dsW16(ds.LEG(i, ds.LG_INF), @truncate(inf));
+        if (left != 0) E.dsW8(ds.FLT(f, ds.FL_MEN_PER_SHIP), @truncate(@as(u32, @as(u16, @truncate(cav *% ds.CAV_SPACE +% inf))) / left));
+    }
+    return lost;
+}
+
+/// The year-end extras: games requests, then a random event with a 20% chance.
+fn randomEvent(income: u32) void {
+    gamesRequests();
+    if (E.dsU16(ds.GAMES_WANTED_ROME) != 0 or E.dsU16(ds.GAMES_WANTED_GOV) != 0 or E.rng(100) >= EVENT_CHANCE) return;
+    var ev: u32 = undefined;
+    while (true) {
+        ev = @intCast(E.rng(N_EVENTS));
+        const kind = E.dsU8(EVENTS + 3 * ev);
+        if ((kind == 0 and E.dsU16(EVENT_HAPPENED + 2 * ev) == 0) or kind == 1) break;
+    }
+    E.dsW16(EVENT_HAPPENED + 2 * ev, ds.FLAG_ON); // one-off events happen once
+    var b: E.Text(400) = .{};
+    if (ev <= EV_STORM_ANCHOR) {
+        const lost = storm(@as(u32, if (ev == EV_STORM_AT_SEA) 10 else 0) + @as(u32, @intCast(E.rng(10))));
+        if (lost == 0) return;
+        _ = b.s(strAt(MSG_STORMS)).s(strAt(if (ev == EV_STORM_AT_SEA) MSG_CAUGHT else MSG_AT_ANCHOR)).d(lost).s(strAt(MSG_SHIPS_LOST));
+    } else if (ev == EV_PROMOTION) { // the name of the next rank
+        _ = b.s(strAt(EVENT_TEXTS + 2 * ev)).s(strAt(ds.RANK_NAMES + 2 + 2 * @as(u32, E.dsU8(ds.RANK)))).s(E.dsStr(ds.STR_PERIOD));
+    } else if (ev == EV_DISEASE) { // plague: always legion 0's location (rng(0))
+        var any = false;
+        var i: i32 = 0;
+        while (i < ds.N_LEGIONS) : (i += 1) {
+            if (leg8(i, ds.LG_TYPE) != ds.NONE) any = true;
+        }
+        if (!any) return;
+        const loc = leg8(0, ds.LG_LOCATION);
+        if (loc >= ds.N_LOCATIONS) return; // (in the original legion 0 may not exist)
+        i = 0;
+        while (i < ds.N_LEGIONS) : (i += 1) {
+            if (leg8(i, ds.LG_LOCATION) == loc) {
+                const inf = E.dsU16(ds.LEG(i, ds.LG_INF));
+                E.dsW16(ds.LEG(i, ds.LG_INF), inf - inf / 10);
+            }
+        }
+        _ = b.s(strAt(MSG_DISEASE)).s(provName(loc)).s(strAt(MSG_TENTH_MAN));
+    } else _ = b.s(strAt(EVENT_TEXTS + 2 * ev));
+    prestige(s8(E.dsU8(EVENTS + 1 + 3 * ev)));
+    const m = s8(E.dsU8(EVENTS + 2 + 3 * ev));
+    var t: u32 = E.dsU16(ds.TALENTS);
+    if (m == TALENTS_HALF) {
+        t -%= income >> 1;
+    } else if (m == TALENTS_ALL) {
+        t -%= income;
+    } else if (m < 0) {
+        t = if (@as(u32, @intCast(-m)) < t) t - @as(u32, @intCast(-m)) else 0;
+    } else t += @intCast(m);
+    E.dsW16(ds.TALENTS, @truncate(t));
+    E.messageBox(b.z());
+}
+
+// ---- the year (root 0x09BA) ----
+
+/// The province's loyalty (+0x14) for this year: 16-bit arithmetic as in the original,
+/// including its overflows.
+fn loyalty(p: i32, st: i32, pop: u32, wealth: i32) u8 {
+    const q: u32 = if (pop != 0) @as(u32, @as(u16, @truncate(50 * @as(u32, prov16(p, ds.PV_MANPOWER))))) / pop else 0;
+    const tax_part: i16 = @truncate(@divTrunc(@as(i32, @as(i16, @truncate(@as(i32, prov8(p, ds.PV_LAST_TAX)) * -50))), wealth + 1));
+    const l: u16 = u16of(@as(i32, @intCast(q)) + tax_part + 50);
+    const pop8: u32 = E.dsU8(ds.POPULARITY);
+    const v: i16 = if (p == ds.ITALIA)
+        @bitCast(@as(u16, @truncate(@as(u64, @bitCast(@divTrunc(@as(i64, pop8 * l) * E.dsS16(ds.PRESTIGE), 25500))))))
+    else
+        @bitCast(@as(u16, @truncate((@as(u32, @bitCast(@as(i32, @intCast(pop8)) * st)) *% l) / 400)));
+    return @intCast(std.math.clamp(v, 1, 99));
+}
+
+/// End Turn: the whole year (legions, provinces, revolts, enemies, prestige, rank, events).
+pub fn endTurn() void {
+    var income: u32 = 0;
+    E.dsW8(ds.POPULARITY, u8of(addCap(E.dsU8(ds.POPULARITY), 5, 100)));
+    if (E.dsU16(ds.GAMES_WANTED_ROME) != 0) { // games demanded and not held
+        E.dsW8(ds.PROV(ds.ITALIA, ds.PV_UNREST), u8of(addCap(s8(prov8(ds.ITALIA, ds.PV_UNREST)), 15, 100)));
+    } else if (E.dsU16(ds.GAMES_WANTED_GOV) != 0) {
+        const a = ds.PROV(@as(u32, @bitCast(s8(E.dsU8(ds.GAMES_GOVERNOR)))), ds.PV_UNREST);
+        E.dsW8(a, u8of(addCap(s8(E.dsU8(a)), 15, 100)));
+    }
+    var i: i32 = 0;
+    while (i < ds.N_LEGIONS) : (i += 1) { // legions rest and recruit
+        if (leg8(i, ds.LG_TYPE) == ds.NONE) continue;
+        E.dsW8(ds.LEG(i, ds.LG_STATUS), ds.US_READY);
+        E.dsW8(ds.LEG(i, ds.LG_COURAGE), u8of(addCap(leg8(i, ds.LG_COURAGE), 2, 99)));
+        if (leg8(i, ds.LG_FLEET) != ds.NONE) continue;
+        const ty: u32 = leg8(i, ds.LG_TYPE);
+        E.dsW16(ds.LEG(i, ds.LG_INF), u16of(addCap(E.dsS16(ds.LEG(i, ds.LG_INF)), 100, E.dsS16(ds.LEGION_MAX_INF + 2 * ty))));
+        if (ty != 0) E.dsW16(ds.LEG(i, ds.LG_CAV), u16of(addCap(E.dsS16(ds.LEG(i, ds.LG_CAV)), 10, E.dsS16(ds.LEGION_MAX_CAV + 2 * ty))));
+    }
+    var f: i32 = 0;
+    while (f < ds.N_ROMAN_FLEETS) : (f += 1) {
+        if (flt8(f, ds.FL_STATUS) != ds.NONE) E.dsW8(ds.FLT(f, ds.FL_STATUS), ds.US_READY);
+    }
+
+    var p: i32 = 0;
+    while (p < ds.FIRST_SEA) : (p += 1) {
+        var st: i32 = prov8(p, ds.PV_STATUS);
+        E.dsW8(ds.PROV(p, ds.PV_YEARS), prov8(p, ds.PV_YEARS) +% 1); // years under the current status
+        if (st == 0 or p == 0) { // native army regrows
+            E.dsW16(ds.PROV(p, ds.PV_INF), u16of(addCap(provs16(p, ds.PV_INF), 100, provs16(p, ds.PV_INF_MAX))));
+            E.dsW16(ds.PROV(p, ds.PV_CAV), u16of(addCap(provs16(p, ds.PV_CAV), 25, provs16(p, ds.PV_CAV_MAX))));
+        }
+        if (st == 0) continue;
+        const pop: u32 = prov16(p, ds.PV_POPULATION);
+        const grow: u32 = @max(pop / 40, 50);
+        E.dsW16(ds.PROV(p, ds.PV_MANPOWER), u16of(addCap(provs16(p, ds.PV_MANPOWER), @intCast(grow), @as(i16, @bitCast(@as(u16, @truncate(pop))))))); // manpower
+        const wealth: i32 = (@as(i32, prov8(p, ds.PV_PROSPERITY)) * st) >> 2;
+        var unrest: i32 = s8(prov8(p, ds.PV_UNREST));
+        var tax: i32 = -1;
+        switch (prov8(p, ds.PV_TRIBUTE)) { // tribute policy
+            ds.TP_NONE => {
+                tax = 0;
+                unrest = subFloor(unrest, 10, 0);
+            },
+            ds.TP_QUARTER => {
+                tax = wealth >> 2;
+                unrest = subFloor(unrest, 5, 0);
+            },
+            ds.TP_HALF => {
+                tax = @divTrunc(wealth, 2);
+                unrest = addCap(unrest, 5, 100);
+            },
+            ds.TP_3_QUARTERS => {
+                tax = @divTrunc(wealth * 3, 4);
+                unrest = addCap(unrest, 10, 100);
+            },
+            ds.TP_ALL => {
+                tax = wealth;
+                unrest = addCap(unrest, 20, 100);
+            },
+            else => {},
+        }
+        if (tax >= 0) E.dsW8(ds.PROV(p, ds.PV_LAST_TAX), u8of(tax));
+        if (prov8(p, ds.PV_TRIBUTE_MAX) < prov8(p, ds.PV_TRIBUTE)) { // policy above the allowed level
+            const pp = E.dsU8(ds.POPULARITY);
+            E.dsW8(ds.POPULARITY, if (pp < 15) 0 else pp - 15);
+            // (the original also adds 30 to unrest here, but overwrites it right after)
+        }
+        unrest = s8(u8of(unrest));
+        E.dsW8(ds.PROV(p, ds.PV_UNREST), u8of(@max(unrest, 1)));
+        E.dsW8(ds.PROV(p, ds.PV_WEALTH), u8of(wealth));
+        E.dsW8(ds.PROV(p, ds.PV_LOYALTY), loyalty(p, st, pop, wealth));
+        revolt(p);
+        st = prov8(p, ds.PV_STATUS);
+        if (st == 0 or prov8(ds.ITALIA, ds.PV_STATUS) == 0) continue;
+        income += prov8(p, ds.PV_LAST_TAX);
+        if (u8of(25 * st) < E.dsU8(ds.POPULARITY) and prov8(p, ds.PV_YEARS) > 5 and E.provMorale(p) >= ds.MORALE_RESTLESS) {
+            E.dsW8(ds.PROV(p, ds.PV_YEARS), 0); // promotion: occupied -> ally -> ...
+            if (st + 1 > MAX_STATUS) {
+                E.dsW8(ds.PROV(p, ds.PV_STATUS), MAX_STATUS);
+            } else {
+                E.dsW8(ds.PROV(p, ds.PV_STATUS), u8of(st + 1));
+                prestige(1);
+            }
+        }
+    }
+    enemiesTurn();
+    if (E.dsU8(ds.POPULARITY) > 75) prestige(1);
+    rankUpdate();
+    E.dsW16(ds.TURNS, E.dsU16(ds.TURNS) +% 1);
+    E.mapDraw();
+    E.dsW16(ds.TALENTS, @truncate(E.dsU16(ds.TALENTS) +% income));
+    // 32-bit tribute total; the original indexes province 27 here (one past the table)
+    var tot: u32 = E.dsU16(ds.TRIBUTE_TOTAL) | @as(u32, E.dsU16(ds.TRIBUTE_TOTAL + 2)) << 16;
+    tot +%= prov8(p, ds.PV_LAST_TAX);
+    E.dsW16(ds.TRIBUTE_TOTAL, @truncate(tot));
+    E.dsW16(ds.TRIBUTE_TOTAL + 2, @truncate(tot >> 16));
+    if (E.dsU16(ds.TURNS) > 4) randomEvent(income);
+}
+
+/// Checks after every action in the main loop (root 0x096E-0x09A4). Returns 1 when the game
+/// ends.
+pub fn gameOverCheck() bool {
+    var any = false;
+    var p: i32 = 0;
+    while (p < ds.N_PROVINCES) : (p += 1) {
+        if (prov8(p, ds.PV_STATUS) != 0) any = true;
+    }
+    if (!any) {
+        E.messageBox(E.dsStr(ds.STR_SIC_TRANSIT_GLORIA_MUNDI));
+        return true;
+    }
+    if (E.dsU8(ds.RANK) == RANK_CAESAR) { // ovl4 0xDF88: end summary
+        E.endSummary();
+        return true;
+    }
+    return false;
+}

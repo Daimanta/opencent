@@ -1,0 +1,497 @@
+//! Province list (root 0x69F0), province screen (0x6CDC), Rome screen (0x738A), province scenes
+//! (0x70AE/0x70DE), info panels (0x3510, 0x6F30), Plunder, RNG (0x076B).
+
+const std = @import("std");
+const E = @import("engine.zig");
+const ds = @import("ds.zig");
+const sys = @import("sys.zig");
+const G = E.gfx_vars;
+
+const SKY_COLOR = 0x17; // sky fill in MCGA
+
+// province scene: sky, background letter DS:0x588A, foreground; the screen's lower part from SCENE_H
+const SKY_H = 0x1F;
+const SKY_CHANCE = 0x58A6; // u8 per province: a sky picture when <= rng(100)
+const SCENE_LETTER = 0x588A; // u8 per province: negbg letter 'A' + n
+const N_SKIES = 4;
+// province list (root 0x69F0)
+const LIST_HEADERS = 0x57A2; // {u16 text, s16 x} x 4
+const LIST_X0 = 0x18;
+const LIST_X1 = 0x127;
+const LIST_CY = 0x5A; // the box is centred on this line
+const LIST_ROWS = 14; // rows per page
+const COLUMN_NAME = 0x1E;
+const COLUMN_STATUS = 0x60;
+const COLUMN_MORALE = 0x8E;
+const COLUMN_MANPOWER = 0xE2; // right-aligned
+const COLUMN_TAX = 0x119; // right-aligned
+// info panels (root 0x3510, 0x6F30)
+const RANK_PANEL_X = 0xA4;
+const RANK_PANEL_Y = 0x4F;
+const INFO_X = 0xAB;
+const INFO_CX = 0xEF;
+const RANK_TEXT_Y = 0x9C;
+const PEOPLE_Y = 0x56; // "The people are ..."
+const INFO_Y = 0x6A; // status, tribute, manpower, courage
+const LEVEL_Y = 0xB4; // difficulty level
+const FACE_X = 0x118; // morale face, `init2` set
+const FACE_Y = 0x83;
+// menus: province DS:0x5790, Rome DS:0x5A30 (title DS:0x5A42)
+const M_PROVINCE = 0x5790;
+const M_ROME = 0x5A30;
+const PM_LEGIONS = 0;
+const PM_PLUNDER = 1;
+const PM_TRIBUTE = 2;
+const PM_GAMES = 3;
+const PM_BUILD_FLEET = 4;
+const PM_PROVINCE_LIST = 5;
+const PM_EXIT = 6;
+const RM_LEGIONS = 0;
+const RM_TRIBUTE = 1;
+const RM_GAMES = 2;
+const RM_BUILD_FLEET = 3;
+const RM_TRIBUTE_POLICY = 4;
+const RM_PROVINCE_LIST = 5;
+const RM_EXIT = 6;
+const M_TRIBUTE = 0x6054; // "What level of tribute?"
+const M_TRIBUTE_POLICY = 0x60AE; // "What tribute policy?"
+const N_TRIBUTE = 5;
+// provincial games (root 0x3340): Bestiarii, Gladiators, Chariots, Extravaganza
+const M_PROV_GAMES = 0x15B0;
+const GAMES_COSTS = 0x15D4; // u8 talents per kind
+const NO_GAMES_MONEY = 0x15D8; // u16 pointer: "You don't have enough Talents..."
+const GAMES_STAGED = 0x15DA; // u16 pointer: "The Roman governor stages a spectacle..."
+const PG_BESTIARII = 0;
+const PG_GLADIATORS = 1;
+const PG_CHARIOTS = 2;
+const PG_EXTRAVAGANZA = 3;
+
+const RNG_A = 0x7ABD; // root 0x076B: two 16-bit LCGs, these constants swapped
+const RNG_B = 0x1B0F;
+
+// ---- RNG, root 0x075A (seed from BIOS ticks) / 0x076B ----
+var s_r1: u16 = 0;
+var s_r2: u16 = 0;
+
+/// C's strtoul(s, NULL, 0): leading blanks, an optional sign, then a hexadecimal (0x...), octal
+/// (0...) or decimal number up to the first other character; 0 if there is none.
+fn strtoul(s: []const u8) u64 {
+    var i: usize = 0;
+    while (i < s.len and std.ascii.isWhitespace(s[i])) i += 1;
+    var neg = false;
+    if (i < s.len and (s[i] == '+' or s[i] == '-')) {
+        neg = s[i] == '-';
+        i += 1;
+    }
+    var base: u8 = 10;
+    if (i + 1 < s.len and s[i] == '0' and (s[i + 1] | 0x20) == 'x' and
+        i + 2 < s.len and std.ascii.isHex(s[i + 2]))
+    {
+        base = 16;
+        i += 2;
+    } else if (i < s.len and s[i] == '0') {
+        base = 8;
+    }
+    var v: u64 = 0;
+    while (i < s.len) : (i += 1) {
+        const d = std.fmt.charToDigit(s[i], base) catch break;
+        v = v *% base +% d;
+    }
+    return if (neg) 0 -% v else v;
+}
+
+/// Seeds the random number generator from the clock (or CENT_SEED, for reproducible tests).
+pub fn rngSeed() void {
+    const t: u32 = if (sys.getenv("CENT_SEED")) |seed|
+        @truncate(strtoul(seed))
+    else
+        @truncate(@as(u64, @bitCast(sys.unixTime())));
+    s_r1 = @truncate(t);
+    s_r2 = @truncate(t >> 16);
+}
+
+/// The original's random number generator: 0 .. n-1.
+pub fn rng(n: i32) i32 {
+    s_r1 = s_r1 *% RNG_A +% RNG_B;
+    s_r2 = s_r2 *% RNG_B +% RNG_A;
+    const nn: u16 = @truncate(@as(u32, @bitCast(n)));
+    return @intCast((@as(u32, s_r1 ^ s_r2) * nn) >> 16);
+}
+
+/// u16 string pointer number i of a table at DS:table.
+fn tableStr(table: u32, i: u32) []const u8 {
+    return E.dsStr(E.dsU16(table + 2 * i));
+}
+
+/// Name of province p.
+fn provName(p: i32) []const u8 {
+    return tableStr(ds.PROVINCE_NAMES, @intCast(p));
+}
+
+/// A province field as a signed byte.
+fn provS8(p: i32, f: u32) i32 {
+    return @as(i8, @bitCast(E.dsU8(ds.PROV(p, f))));
+}
+
+/// Morale level of a province: 0 Rebellious, 1 Angry, 2 Restless, 3 Content.
+pub fn provMorale(p: i32) i32 { // root 0x6C4A
+    const v = @divTrunc(provS8(p, ds.PV_MORALE_BASE) + provS8(p, ds.PV_LOYALTY) - provS8(p, ds.PV_UNREST), ds.LEVEL_STEP);
+    return std.math.clamp(v, 0, ds.MORALE_CONTENT);
+}
+
+/// Draws a number right-aligned so it ends at x.
+fn numRight(v: i64, x: i32, y: i32) void { // root 0x8AF4: itoa + right-align
+    var b: E.Text(16) = .{};
+    const s = b.d(v).z();
+    E.textDraw(s, x - E.textWidth(s), y);
+}
+
+// ---- province list ----
+
+/// Draws one province row of the Province List.
+fn listRow(p: i32, y: i32) void { // root 0x6BC6
+    E.textDraw(provName(p), COLUMN_NAME, y);
+    E.textDraw(tableStr(ds.STATUS_NAMES, E.dsU8(ds.PROV(p, ds.PV_STATUS))), COLUMN_STATUS, y);
+    E.textDraw(tableStr(ds.MORALE_NAMES, @intCast(provMorale(p))), COLUMN_MORALE, y);
+    numRight(E.dsU16(ds.PROV(p, ds.PV_MANPOWER)), COLUMN_MANPOWER, y);
+    numRight(E.dsU8(ds.PROV(p, ds.PV_LAST_TAX)), COLUMN_TAX, y);
+}
+
+/// Whether province p belongs to Rome (occupied or better).
+fn roman(p: i32) bool {
+    return E.dsU8(ds.PROV(p, ds.PV_STATUS)) >= ds.ST_OCCUPIED;
+}
+
+/// The Province List (key P): Roman provinces with status, morale, manpower and last tax, paged.
+pub fn provinceList() void { // root 0x69F0
+    var n: i32 = 0;
+    const h: i32 = E.dsU8(ds.FONT_HEIGHT);
+    const lh = E.fontLineHeight();
+    var p: i32 = 0;
+    while (p < ds.N_PROVINCES) : (p += 1) {
+        if (roman(p)) n += 1;
+    }
+    if (n == 0) return;
+    const rows = @min(n, LIST_ROWS);
+    const more = n > LIST_ROWS;
+    const height = rows * h + 3 * (lh + 4);
+    const top = LIST_CY - @divTrunc(height, 2);
+    const bottom = top + height;
+    E.gfxSaveRect(LIST_X0, top, LIST_X1, bottom);
+    E.gfxBevelBox(ds.PANEL_COLOR, LIST_X0, top, LIST_X1, bottom);
+    G.g_text_color = E.COL_WHITE;
+    E.textDrawCentered(E.dsStr(ds.STR_PROVINCE_LIST), E.SCR_W / 2, top + 6);
+    E.textDrawCentered(E.dsStr(E.dsU16(ds.CONTINUE_PROMPT)), E.SCR_W / 2, bottom - (lh + 2));
+    G.g_text_color = E.COL_BLACK;
+    var col: u32 = LIST_HEADERS;
+    while (col < ds.STATUS_NAMES) : (col += 4) // column headers
+        E.textDraw(E.dsStr(E.dsU16(col)), E.dsS16(col + 2), lh + top + 6);
+    const y0 = 2 * (lh + 3) + top;
+    var y = y0;
+    var drawn: i32 = 0;
+    var i: u32 = 0;
+    while (i < ds.N_PROVINCES) : (i += 1) {
+        const q: i32 = E.dsU8(ds.PROVINCE_ORDER + i);
+        if (!roman(q)) continue;
+        listRow(q, y);
+        y += h;
+        drawn += 1;
+        if (drawn >= rows) break;
+    }
+    E.uiWaitClick();
+    if (more) {
+        G.g_color = ds.PANEL_COLOR;
+        E.gfxFillRect(COLUMN_NAME, y0, LIST_X1 - 6, bottom - (lh + 2));
+        y = y0;
+        i += 1;
+        while (i < ds.N_PROVINCES) : (i += 1) {
+            const q: i32 = E.dsU8(ds.PROVINCE_ORDER + i);
+            if (!roman(q)) continue;
+            listRow(q, y);
+            y += h;
+        }
+        E.uiWaitClick();
+    }
+    E.gfxCopyBg(LIST_X0, top, LIST_X1, bottom);
+}
+
+// ---- province scene (root 0x70AE / 0x70DE), drawn into the offscreen buffer ----
+
+/// Loads a picture from an archive and draws it at (x, y).
+fn drawCbm(a: *const E.Archive, name: []const u8, x: i32, y: i32) void {
+    var pf: E.PicFile = undefined;
+    if (E.picLoad(&pf, a, name)) {
+        E.gfxDrawPic(&pf.pic, x, y);
+        E.picFree(&pf);
+    }
+}
+
+/// Draws a province's scene (sky, background, foreground; Rome has its own picture) offscreen.
+pub fn provinceScene(p: i32) void { // root 0x70DE (+0x71DF)
+    var a: E.Archive = undefined;
+    if (!E.arcOpen(&a, "MNEGO")) return; // archive #7
+    E.gfxTargetBg();
+    if (p == ds.ITALIA) {
+        drawCbm(&a, "rome.cbm", 0, 0);
+    } else {
+        const r = rng(100);
+        G.g_color = SKY_COLOR;
+        E.gfxFillRect(0, 0, E.SCR_W - 1, SKY_H);
+        const up: u32 = @intCast(p);
+        if (E.dsU8(SKY_CHANCE + up) <= r) {
+            var sky: E.Text(16) = .{};
+            drawCbm(&a, sky.s("sky").d(rng(N_SKIES)).s(".cbm").z(), 0, 0);
+        }
+        var bg: E.Text(16) = .{};
+        _ = bg.s("negbg");
+        bg.ch('A' +% E.dsU8(SCENE_LETTER + up));
+        drawCbm(&a, bg.s(".cbm").z(), 0, 0);
+        var fg: E.Text(16) = .{};
+        _ = fg.s("negfg");
+        fg.ch('@' +% @as(u8, @truncate(up)));
+        drawCbm(&a, fg.s(".cbm").z(), 0, SKY_H);
+    }
+    E.arcClose(&a);
+    G.g_color = E.COL_BLACK; // 0x71DF: separator
+    E.gfxHline(1, E.SCENE_H - 2, E.SCR_W - 1);
+    G.g_color = E.COL_GREY;
+    E.gfxHline(2, E.SCENE_H - 1, E.SCR_W - 1);
+    G.g_color = ds.SCREEN_FILL;
+    E.gfxPutPixel(0, E.SCENE_H - 2);
+    E.gfxPutPixel(0, E.SCENE_H - 1);
+    E.gfxPutPixel(1, E.SCENE_H - 1);
+}
+
+// ---- info panels ----
+
+/// Draws the rank panel: rank and talents.
+fn rankPanel() void { // root 0x3510
+    var b: E.Text(96) = .{};
+    E.panel(RANK_PANEL_X, RANK_PANEL_Y);
+    G.g_text_color = E.COL_BLACK;
+    _ = b.s(E.dsStr(ds.STR_RANK)).s(tableStr(ds.RANK_NAMES, E.dsU8(ds.RANK)))
+        .s(E.dsStr(ds.STR_TALENTS)).d(E.dsU16(ds.TALENTS));
+    E.textDraw(b.z(), INFO_X, RANK_TEXT_Y);
+}
+
+/// The name of the difficulty level ("Mixed" when the games differ).
+fn levelName() []const u8 {
+    var lvl = tableStr(ds.DIFFICULTY_NAMES, E.dsU8(ds.DIFFICULTY));
+    var i: u32 = 1;
+    while (i < ds.N_DIFF) : (i += 1) {
+        if (E.dsU8(ds.DIFFICULTY + i) != E.dsU8(ds.DIFFICULTY)) lvl = tableStr(ds.DIFFICULTY_NAMES, ds.DIFF_MIXED);
+    }
+    return lvl;
+}
+
+/// Draws the province's info panel (people, status, tribute, manpower, courage).
+fn provInfo(p: i32) void { // root 0x6F30
+    const m = provMorale(p);
+    var b: E.Text(200) = .{};
+    _ = b.s(E.dsStr(ds.STR_THE_PEOPLE_ARE)).s(tableStr(ds.MORALE_NAMES, @intCast(m)));
+    G.g_text_color = E.COL_BLACK;
+    E.textDrawCentered(b.z(), INFO_CX, PEOPLE_Y);
+    var i: E.Text(200) = .{};
+    _ = i.s(E.dsStr(ds.STR_STATUS)).s(tableStr(ds.STATUS_NAMES, E.dsU8(ds.PROV(p, ds.PV_STATUS))))
+        .s(E.dsStr(ds.STR_TRIBUTE)).d(E.dsU8(ds.PROV(p, ds.PV_LAST_TAX)))
+        .s(E.dsStr(ds.STR_MANPOWER)).d(E.dsU16(ds.PROV(p, ds.PV_MANPOWER)))
+        .s(E.dsStr(ds.STR_COURAGE)).s(tableStr(ds.COURAGE_NAMES, E.dsU8(ds.PROV(p, ds.PV_COURAGE)) / ds.LEVEL_STEP));
+    E.textDraw(i.z(), INFO_X, INFO_Y);
+    E.gfxDrawPic(E.uiSprite2(m), FACE_X, FACE_Y);
+    var l: E.Text(200) = .{};
+    E.textDrawCentered(l.s(levelName()).s(E.dsStr(ds.STR_LEVEL)).z(), INFO_CX, LEVEL_Y);
+}
+
+/// Redraws a province screen's panels (after talents or status changed).
+pub fn provinceInfoRefresh(p: i32) void {
+    rankPanel();
+    provInfo(p);
+}
+
+/// Draws a whole province screen: scene, title and panels.
+fn drawScreen(p: i32, title: []const u8) void {
+    provinceScene(p); // leaves target = offscreen
+    G.g_color = ds.SCREEN_FILL;
+    E.gfxFillRect(0, E.SCENE_H, E.SCR_W - 1, E.SCR_H - 1);
+    G.g_text_color = E.COL_BLACK;
+    E.textDrawCentered(title, E.SCR_W / 2, E.SCENE_H);
+    rankPanel();
+    provInfo(p);
+    E.gfxTargetScreen();
+    E.gfxCopyBg(0, 0, E.SCR_W - 1, E.SCR_H - 1);
+}
+
+/// Placeholder message for features that are not ported yet.
+fn notPorted(what: []const u8) bool {
+    var b: E.Text(160) = .{};
+    E.messageBox(b.s(what).s("\nis not part of the port yet.").z());
+    return false;
+}
+
+// ---- Plunder (root 0x6DD6) ----
+
+/// True if a legion stands in province p.
+fn legionIn(p: i32) bool {
+    var i: i32 = 0;
+    while (i < ds.N_LEGIONS) : (i += 1) {
+        if (E.dsU8(ds.LEG(i, ds.LG_TYPE)) != ds.NONE and E.dsU8(ds.LEG(i, ds.LG_LOCATION)) == p) return true;
+    }
+    return false;
+}
+
+/// Plunder: needs a legion there; the province pays its treasure but its unrest and loyalty
+/// suffer.
+fn plunder(p: i32, menu: u32) void {
+    if (!legionIn(p)) {
+        E.messageBox(E.dsStr(ds.STR_YOU_MUST_HAVE_A_LEGION_THERE));
+        return;
+    }
+    E.dsW16(menu + ds.MENU_MODE, 0); // 0x5623: title mode
+    if (E.yesNo(E.dsStr(ds.STR_ARE_YOU_SURE))) {
+        const unrest = &E.dsMut(ds.PROV(p, ds.PV_UNREST))[0];
+        const v: i32 = @as(i8, @bitCast(unrest.*));
+        if (E.dsU8(ds.PROV(p, ds.PV_STATUS)) == ds.ST_OCCUPIED) {
+            E.dsW8(ds.POPULARITY, E.dsU8(ds.POPULARITY) >> 1);
+            unrest.* = @truncate(@as(u32, @bitCast(@min(v, 50) * 2)));
+        } else {
+            E.dsW8(ds.POPULARITY, E.dsU8(ds.POPULARITY) >> 2);
+            unrest.* = @truncate(@as(u32, @bitCast(@min(v, 25) * 4)));
+        }
+        const w = E.dsU8(ds.PROV(p, ds.PV_TREASURE));
+        E.dsW16(ds.TALENTS, E.dsU16(ds.TALENTS) +% w);
+        var tot: u32 = E.dsU16(ds.PLUNDER_TOTAL) | @as(u32, E.dsU16(ds.PLUNDER_TOTAL + 2)) << 16;
+        tot +%= w;
+        E.dsW16(ds.PLUNDER_TOTAL, @truncate(tot));
+        E.dsW16(ds.PLUNDER_TOTAL + 2, @truncate(tot >> 16));
+        if (w == 0) {
+            E.messageBox(E.dsStr(ds.STR_THERES_NOTHING_TO_PLUNDER));
+        } else {
+            E.dsW8(ds.PROV(p, ds.PV_PROSPERITY), E.dsU8(ds.PROV(p, ds.PV_PROSPERITY)) >> 1);
+            E.dsW8(ds.PROV(p, ds.PV_TREASURE), 0);
+            var b: E.Text(160) = .{};
+            E.messageBox(b.s(E.dsStr(ds.STR_YOU_PLUNDER_THE_PROVINCE_FOR)).d(w).s(E.dsStr(ds.STR_TALENTS_THE_NATIVES_ARE)).z());
+        }
+        rankPanel();
+        provInfo(p);
+    }
+    E.dsW16(menu + ds.MENU_MODE, ds.MENU_MARKERS_ON); // 0x560E
+}
+
+// ---- tribute (root 0x7D0C) and Rome's tribute policy for all provinces (root 0x7D6E) ----
+
+/// Shows a tribute menu with the current choice highlighted; returns the choice.
+fn tributeChoice(menu: u32, cur: i32) i32 {
+    E.uiWaitRelease();
+    E.menuDraw(menu, E.MENU_PANEL);
+    E.menuHilite(menu, cur, 1); // current level in white
+    return E.menuRun(menu);
+}
+
+/// Sets the tribute level of one province.
+fn tribute(p: i32) void {
+    const r = tributeChoice(M_TRIBUTE, E.dsU8(ds.PROV(p, ds.PV_TRIBUTE)));
+    if (r < N_TRIBUTE) E.dsW8(ds.PROV(p, ds.PV_TRIBUTE), @intCast(r));
+}
+
+/// Sets the tribute policy for newly won provinces.
+fn tributePolicy() void {
+    const r = tributeChoice(M_TRIBUTE_POLICY, E.dsU8(ds.TRIBUTE_POLICY));
+    if (r >= N_TRIBUTE) return;
+    E.dsW8(ds.TRIBUTE_POLICY, @intCast(r));
+    var p: i32 = 0;
+    while (p < ds.N_PROVINCES) : (p += 1) {
+        if (E.dsU8(ds.PROV(p, ds.PV_STATUS)) != 0) E.dsW8(ds.PROV(p, ds.PV_TRIBUTE), @intCast(r));
+    }
+}
+
+// ---- Hold Games in a province (root 0x3340) ----
+
+/// Hold Games in a province: four kinds that lower unrest, at a price.
+fn provincialGames(p: i32) void {
+    const M = M_PROV_GAMES; // "Provincal Games"
+    if (E.dsU8(GAMES_COSTS) > E.dsU16(ds.TALENTS)) {
+        E.messageBox(E.dsStr(E.dsU16(NO_GAMES_MONEY)));
+        return;
+    }
+    var unrest = provS8(p, ds.PV_UNREST);
+    E.menuDraw(M, E.MENU_PANEL);
+    const r = E.menuRun(M);
+    if (r > PG_EXTRAVAGANZA) return; // Continue / Esc
+    E.menuHilite(M, r, 0);
+    const cost = E.dsU8(GAMES_COSTS + @as(u32, @intCast(r)));
+    if (cost > E.dsU16(ds.TALENTS)) {
+        E.messageBox(E.dsStr(E.dsU16(NO_GAMES_MONEY)));
+        return;
+    }
+    unrest = switch (r) {
+        PG_BESTIARII => unrest - 10,
+        PG_GLADIATORS => @divTrunc(unrest * 3, 4),
+        PG_CHARIOTS => @divTrunc(unrest, 2),
+        else => @divTrunc(unrest, 4),
+    };
+    E.dsW16(ds.TALENTS, E.dsU16(ds.TALENTS) -% cost);
+    E.messageBox(E.dsStr(E.dsU16(GAMES_STAGED)));
+    E.dsW8(ds.PROV(p, ds.PV_UNREST), @intCast(@max(unrest, 1)));
+    E.dsW16(ds.GAMES_HELD, E.dsU16(ds.GAMES_HELD) +% 1);
+    if (@as(i8, @bitCast(E.dsU8(ds.GAMES_CHANCE_GOV))) > ds.GAMES_CHANCE_MIN)
+        E.dsW8(ds.GAMES_CHANCE_GOV, ds.GAMES_CHANCE_MIN); // governors ask again later
+    if (E.dsU8(ds.GAMES_GOVERNOR) == p) { // this governor's request is met
+        E.dsW16(ds.GAMES_WANTED_GOV, 0);
+        E.dsW8(ds.GAMES_GOVERNOR, 0);
+    }
+    rankPanel();
+    provInfo(p);
+}
+
+// ---- province screen (root 0x6CDC) and Rome (0x738A) ----
+
+/// A province screen (or Rome's) with its menu, until Exit.
+pub fn provinceScreen(p: i32) void {
+    const M: u32 = if (p != 0) M_PROVINCE else M_ROME;
+    const items: u32 = E.dsU16(M + ds.MENU_ITEMS);
+    var redraw = true;
+    E.uiWaitRelease();
+    drawScreen(p, if (p != 0) provName(p) else E.dsStr(ds.STR_ROME));
+    while (!E.intro_vars.g_quit) {
+        if (redraw) {
+            if (p != 0) { // Build Fleet only on the coast (0x2A05)
+                const sea = E.dsU8(ds.NEIGHBOUR(p, 0));
+                const coast = sea >= ds.FIRST_SEA and sea != ds.NONE;
+                E.dsW8(items + ds.MITEM_SIZE * PM_BUILD_FLEET + ds.MITEM_DISABLED, if (coast) 0 else 0xFF);
+            }
+            E.menuDraw(M, E.MENU_PANEL);
+            redraw = false;
+        }
+        const r = E.menuRun(M);
+        if (r == E.MENU_CANCEL or r == PM_EXIT) break; // same index in both menus
+        const item = E.dsStr(E.dsU16(items +% ds.MITEM_SIZE *% @as(u32, @bitCast(r))));
+        if (r == PM_PROVINCE_LIST) {
+            provinceList();
+            E.menuHilite(M, PM_PROVINCE_LIST, 0);
+            continue;
+        }
+        if (p != 0 and r == PM_PLUNDER) {
+            plunder(p, M);
+            E.menuHilite(M, PM_PLUNDER, 0);
+            continue;
+        }
+        redraw = true;
+        if (r == PM_LEGIONS) {
+            if (E.legionsMenu(p) != 0) break;
+        } else if (r == (if (p != 0) @as(i32, PM_TRIBUTE) else RM_TRIBUTE)) {
+            tribute(p);
+        } else if (p != 0 and r == PM_GAMES) {
+            provincialGames(p);
+        } else if (p == 0 and r == RM_GAMES) { // 0x3455: race or gladiators in Rome
+            if (E.romeGames()) drawScreen(0, E.dsStr(ds.STR_ROME));
+        } else if (r == (if (p != 0) @as(i32, PM_BUILD_FLEET) else RM_BUILD_FLEET)) {
+            E.dsW8(ds.CUR_PROVINCE, @intCast(p));
+            E.buildFleet(p);
+        } else if (p == 0 and r == RM_TRIBUTE_POLICY) {
+            tributePolicy();
+        } else {
+            _ = notPorted(item);
+        }
+    }
+    E.mapDrawAt(p);
+}

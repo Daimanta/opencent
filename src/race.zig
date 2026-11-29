@@ -1,0 +1,1834 @@
+//! The chariot race: port of overlay 4 (entry ovl4 0xD0BA), and the end of the game (summary,
+//! triumph). A close transliteration that keeps the race state in DGROUP at the
+//! original addresses. Four chariots (3 = the player) run three laps of a 0x170-step track; the
+//! view scrolls with the player, the other chariots are placed by their distance to him.
+
+const std = @import("std");
+const E = @import("engine.zig");
+const ds = @import("ds.zig");
+const sys = @import("sys.zig");
+const G = E.gfx_vars;
+
+const BACK = 0x11; // track colour in MCGA ([bp-0xA] of 0xC30E)
+
+/// Chariot record field f of chariot i.
+fn CH(i: anytype, f: u32) u32 {
+    return 0xC2BE +% 0x12 *% @as(u32, @bitCast(@as(i32, @intCast(i)))) +% f;
+}
+/// Per-chariot variables: track index at the start of the frame, track index 0..0x16F,
+/// finishing frame (0xFFFF), last horse regeneration, x across the track (lane = x >> 4),
+/// screen y.
+fn PREV(i: anytype) u32 {
+    return 0xC30A +% 4 *% @as(u32, @intCast(i));
+}
+fn POS(i: anytype) u32 {
+    return 0xC30C +% 4 *% @as(u32, @intCast(i));
+}
+fn FIN(i: anytype) u32 {
+    return 0xC31A +% 2 *% @as(u32, @intCast(i));
+}
+fn WHIPT(i: anytype) u32 {
+    return 0xC324 +% 2 *% @as(u32, @intCast(i));
+}
+fn LAT(i: anytype) u32 {
+    return 0xC334 +% 4 *% @as(u32, @intCast(i));
+}
+fn SY(i: anytype) u32 {
+    return 0xC336 +% 4 *% @as(u32, @intCast(i));
+}
+const FRAME = 0xC322; // frame counter
+const OVER = 0xC32C;
+const LEADLAP = 0xC350;
+const PLAYER = 3; // chariot 3 is ours
+const N_CHARIOTS = 4;
+const TRACK_LEN = 0x170; // track points
+// chariot record fields
+const CF_DIST = 0x00; // u16 distance in the lap (x 75 = track index)
+const CF_ACTIVE = 0x04; // u16
+const CF_LAPS = 0x06; // u8
+const CF_HOME = 0x07; // u8 home province
+const CF_TYPE = 0x08; // u8 0 light, 1 medium, 2 heavy
+const CF_MAX_SPEED = 0x09; // u8
+const CF_SPEED = 0x0A; // u8 speed setting
+const CF_VELOCITY = 0x0B; // u8 actual speed (lower in turns)
+const CF_SKID = 0x0C; // u8 0..15
+const CF_LAST_CMD = 0x0D; // u8
+const CF_CMD = 0x0E; // u8 RC_x
+const CF_STRENGTH = 0x0F; // u8 the chariot ("C" bar)
+const CF_HORSES = 0x10; // u8 the horses ("H" bar)
+const CF_WRECK = 0x11; // u8 wreck timer
+// commands
+const RC_NONE = 0;
+const RC_WHIP = 1;
+const RC_LEAN_LEFT = 2;
+const RC_LEAN_RIGHT = 3;
+const RC_WRECKED = 5;
+const RC_OUT = 7;
+const RC_SLOW = 8;
+const RC_LEFT = 9;
+const RC_RIGHT = 10;
+const RC_CRASH = 11;
+// DGROUP tables and variables (ovl4)
+const NODE_VIS = 0x83A4; // u16 visibility per node
+const TREE_NODES = 0x83BC; // u16 per chariot: node frame table
+const CHARIOT_FRAMES = 0x83C4; // u8 by type
+const CRASH_FRAMES = 0x83C8; // u8 by type
+const TREES = 0x83CC; // u16 per chariot: root node R0
+const CRASH_OFFSETS = 0x83E4; // u16 by type
+const SPEED_ACC = 0x83EA; // u16 fractional scrolling
+const PARADE_PHASES = 0x8412; // u8 frames per parade phase
+const CROWD_FRAME = 0x8418; // u16
+const PLACE_COLOURS = 0x87DE; // u16 text colour by place
+const HORSES_BY_TYPE = 0x87E6; // u8 {40, 30, 20}
+const CRASH_CHANCE = 0x87EA; // u8 by type
+const ODDS_BY_TYPE = 0x87EE; // u8 {1, 2, 3}
+const COST_BY_TYPE = 0x87F2; // u8 {5, 10, 20}
+const CHARIOT_PIC = 0x87F6; // u8 frame by type
+const STRENGTH_BY_TYPE = 0x87FA; // u8 {10, 15, 20}
+const TYPE_NAMES = 0x87FE; // string pointers: "Light Chariot", ...
+const STYLE_NAMES = 0x8804; // "Aggressive", ...
+const MSG_NO_TALENTS = 0x880A; // string pointers
+const MSG_PLACE = 0x880C; // "You Win The Race!", ... by place
+const MSG_SURE_NO_RACE = 0x8814;
+const MSG_DID_NOT_FINISH = 0x8816;
+const COLOUR_NAMES = 0x8818; // "Red", ...
+const MSG_BRIBED = 0x881E; // " driver has been paid 10 talents to let you win."
+const MSG_HERBS = 0x8820;
+const MSG_VESTALS = 0x8822;
+const MSG_ONLY_ONCE = 0x8824;
+const ROSTER_TURN = 0x892E; // u16 turn the opponents were picked
+const SKILL_BY_PLACE = 0x8966; // s8 {8, 4, 0, -2}
+const WAYPOINTS = 0x896A; // s16 x, y ... (0xFFFF = 2 hidden points)
+const ROSTER_XY = 0x8A8A; // s16 x, y per roster box
+const MOUSE_CENTRE_X = 0x8A9A;
+const MOUSE_CENTRE_Y = 0x8A9C;
+const MOUSE_MOVED = 0x8A9E;
+const LANE_SLOWDOWN = 0x8AA0; // u8 by lane
+const AI_SKILL = 0x8BA6; // u8 0x4B..0x5F
+const DODGE_DIR = 0x8BA8; // u8 per chariot
+const DODGE_TIMER = 0x8BAC; // u8 per chariot
+const SPECK_MASKS = 0x8BB8; // u16 bottom clip masks
+const EPILOGUE = 0x8CCE; // string pointer: "The known world lies at your feet..."
+const CRASH_SEEN = 0xAA76;
+const AI_VISIBLE = 0xAAB4;
+const HERBS_USED = 0xAAB6;
+const VESTALS_USED = 0xAAB8;
+const BRIBES = 0xAABA; // u8 drivers bribed
+const TALENTS_LEFT = 0xAABC;
+const AI_TARGET = 0xAABE; // u8 per chariot: target speed in a turn
+const AI_SKILL_OF = 0xAAC2; // u8 per chariot
+const BET_WINNINGS = 0xC096; // u32 (end summary)
+const RACES_ENTERED = 0xC102;
+const RACES_WON = 0xC104;
+const HUD_SPEED = 0xC32E; // u16 0xFFFF = redraw
+const HUD_HORSES = 0xC330;
+const HUD_LAPS = 0xC332;
+const HUD_CHARIOT = 0xC36C;
+const BET = 0xC366; // u16
+const AI_STYLE = 0xC368; // u8 per chariot: 0 aggressive, 1 steady, 2 cautious
+const VIEW_Y0 = 0x3D; // the track view
+const VIEW_Y1 = 0xAA;
+const EST_Y = 0x82; // raceest.cbm, background slot 3
+const LAP_DIST = 0x6BD0; // CF_DIST per lap
+const DIST_PER_POINT = 0x4B;
+const MIN_SPEED = 0x14;
+const LAT_MAX = 0x118; // lateral position; lane = x >> 4
+const SPECKS = 0xAA7A; // {x, y, pattern} x n, ends at HERBS_USED
+const PROBE_FRONT = 0x8AE4; // collision probe rects
+const PROBE_SIDE = 0x8AEC;
+const PROBES = 0x8AB4; // 6 probe rects around a chariot
+const M_CHARIOT = 0x88E6; // menus: choose a chariot, prepare, bet, skulduggery
+const M_PREPARE = 0x88F8;
+const M_BET = 0x890A;
+const M_SKULDUGGERY = 0x891C;
+const BRIBE_COST = 10; // talents
+const HERBS_COST = 0x1E;
+const VESTALS_COST = 0x32;
+const BET_MAX = 100;
+const BET_STEP = 10;
+const PLAYER_MAX_SPEED = 0x64;
+const AI_MAX_SPEED = 0x6E;
+const START_DIST = 0x4074;
+const NOT_FINISHED = 0xFFFF; // FIN()
+const FONT_HUD = 0xA3B4; // the small font of the S / H / C bars
+const MOUSE_HOME_X = 0xA0; // mouse steering re-centres here
+const MOUSE_HOME_Y = 0x64;
+const PROVINCE_UNREST_0 = 0x527E; // province 0's unrest (PROVINCES + PV_UNREST)
+/// Neighbour slot s (D611: 2 bytes per probe).
+fn NB(s: anytype) u32 {
+    return 0xC344 +% 2 *% @as(u32, @intCast(s));
+}
+
+// sprite object nodes in DS
+const N_NEXT = 0;
+const N_CHILD = 2;
+const N_FR = 4; // first frame (index; the original stores a pointer)
+const N_OFF = 6;
+const N_DX = 8;
+const N_DY = 9;
+const N_VIS = 0x0A;
+const N_N = 0x0C;
+const N_CUR = 0x0D;
+const N_TICK = 0x0E;
+const N_DELAY = 0x0F;
+
+const MED_WHEEL = 0x196 / 14; // `med` frames (the original stores byte offsets of 14-byte headers)
+const RACE2_LAUREL = 0x118 / 14;
+const RACE2_CROWN = 0x126 / 14;
+
+var s_race: E.SpriteSet = .{}; // DS:0xC2BC
+var s_laps: E.SpriteSet = .{}; // DS:0xC306
+var s_med: E.SpriteSet = .{}; // DS:0xC352
+var s_race2: E.SpriteSet = .{}; // DS:0xC354
+var s_gallery: E.PicFile = .{}; // DS:0xC356 (gallery1.cbm)
+var s_circus: E.PicFile = .{}; // local circus.cbm
+var s_have_gallery = false; // DS:0xC364
+var s_est: [E.SCR_W * E.SCR_H]u8 = @splat(0); // raceest.cbm: background slot 3 (DS:0xC0B6)
+var s_est_h: usize = 0;
+var s_track: [TRACK_LEN][2]i16 = @splat(@splat(0)); // DS:0xC308, built by 0xCC16
+var s_tmp: [E.SCR_W * E.SCR_H]u8 = @splat(0);
+
+/// min(v + d, cap) (root 0x04FA); max(v - d, floor) (root 0x050F).
+fn addCap(v: i32, d: i32, cap: i32) i32 {
+    return @min(v + d, cap);
+}
+fn subFloor(v: i32, d: i32, lim: i32) i32 {
+    return @max(v - d, lim);
+}
+// Short DGROUP accessors (read s8 / u8 / s16 / u16, write u8 / u16, truncating) for this file.
+fn S8(a: u32) i32 {
+    return @as(i8, @bitCast(E.dsU8(a)));
+}
+fn U8(a: u32) i32 {
+    return E.dsU8(a);
+}
+fn S16(a: u32) i32 {
+    return E.dsS16(a);
+}
+fn U16(a: u32) i32 {
+    return E.dsU16(a);
+}
+fn W8(a: u32, v: i64) void {
+    E.dsW8(a, @truncate(@as(u64, @bitCast(v))));
+}
+fn W16(a: u32, v: i64) void {
+    E.dsW16(a, @truncate(@as(u64, @bitCast(v))));
+}
+/// Root object of chariot i's sprite tree.
+fn obj(i: i32) u32 {
+    return E.dsU16(TREES + 2 * @as(u32, @intCast(i)));
+}
+fn nx(o: u32) u32 {
+    return E.dsU16(o + N_NEXT);
+}
+fn active(i: i32) bool {
+    return U16(CH(i, CF_ACTIVE)) != 0;
+}
+
+/// Draws a sprite frame if it exists.
+fn draw(s: *const E.SpriteSet, f: i32, x: i32, y: i32) void {
+    if (f >= 0 and f < s.count()) E.gfxDrawPic(&s.frames[@intCast(f)], x, y);
+}
+
+/// Waits until timer 0 reaches n ticks.
+fn waitTicks(n: u32) void {
+    while (E.timerElapsed(0) < n and !E.intro_vars.g_quit) _ = E.sysFrame();
+}
+/// Shows the offscreen buffer on the screen (the original's double buffering).
+fn present() void { // 0x68AB
+    E.gfxTargetScreen();
+    E.gfxCopyBg(0, 0, E.SCR_W - 1, E.SCR_H - 1);
+    E.gfxTargetBg();
+}
+/// Copies raceest.cbm (background slot 3) into the current target.
+fn blitEst() void { // 0x87BC slot 3
+    @memcpy(G.g_dst[EST_Y * E.SCR_W ..][0 .. E.SCR_W * s_est_h], s_est[0 .. E.SCR_W * s_est_h]);
+}
+
+/// True on a key or a held mouse button (sets g_quit when the window closes).
+fn keyOrClick() bool { // 0x3AA key, or a mouse button held (DS:0xB2)
+    var mx: i32 = 0;
+    var my: i32 = 0;
+    const k = E.platPollKey();
+    if (k < 0) {
+        E.intro_vars.g_quit = true;
+        return true;
+    }
+    return k > 0 or E.platMouse(&mx, &my) != 0;
+}
+
+// ---- sand specks (0xB110, 0xB14C, 0xDE94) ----
+
+/// Draws one sand speck, clipped to the track view.
+fn speck(x: i32, ay: i32, apat: u32) void { // 0xDE94, MCGA 0xDEF4
+    var y = ay;
+    var pat = apat;
+    const top = VIEW_Y0 - y; // (the original keeps the unclipped y here)
+    const bot = VIEW_Y1 - y;
+    if (top >= 0) {
+        if (top >= 16) return;
+        pat = (pat << @intCast(top)) & 0xFFFF;
+        y += top;
+    }
+    if (bot <= 0) return;
+    if (bot < 16) pat &= @intCast(U16(SPECK_MASKS + 2 * @as(u32, @intCast(bot))));
+    while (pat != 0) : ({
+        pat = (pat << 1) & 0xFFFF;
+        y += 1;
+    }) {
+        if (pat & 0x8000 != 0 and x >= 0 and x < E.SCR_W - 1) {
+            const at: usize = @intCast(y * E.SCR_W + x);
+            G.g_dst[at] = 0x52;
+            G.g_dst[at + 1] = 0x56;
+        }
+    }
+}
+
+/// Scatters the crowd specks over the stands.
+fn specksInit() void { // 0xB110
+    var a: u32 = SPECKS;
+    while (a < HERBS_USED) : (a += 6) {
+        W16(a - 2, E.rng(0x4D) * 4 + 5);
+        W16(a, 0x2D);
+        W16(a, E.rng(0x6D) + 0x2D);
+        W16(a + 2, E.rng(0xFFFF));
+    }
+}
+
+/// Moves and redraws the specks as the view scrolls.
+fn specks(move: bool) void { // 0xB14C
+    var d: i32 = 0;
+    if (move) {
+        const acc = U16(SPEED_ACC) + U8(CH(PLAYER, CF_SPEED));
+        d = acc >> 4;
+        W16(SPEED_ACC, acc & 0xF);
+    }
+    var a: u32 = SPECKS;
+    while (a < HERBS_USED) : (a += 6) {
+        speck(S16(a - 2), S16(a), @intCast(U16(a + 2)));
+        W16(a, S16(a) + d);
+        if (S16(a) > 0xAA) {
+            W16(a - 2, E.rng(0x4D) * 4 + 5);
+            W16(a, 0x2D);
+            W16(a + 2, E.rng(0xFFFF));
+        }
+    }
+}
+
+// ---- sprite objects ----
+
+/// Sets the sprite frames of an object tree from a table.
+fn objInit(start: u32, tab: u32, k: *u8) void { // 0xBCD0
+    var o = start;
+    while (o != 0) : (o = nx(o)) {
+        W16(o + N_FR, U8(tab + k.*));
+        W16(o + N_VIS, U16(NODE_VIS + 2 * @as(u32, k.*)));
+        k.* +%= 1;
+        if (U16(o + N_CHILD) != 0) objInit(@intCast(U16(o + N_CHILD)), tab, k);
+    }
+}
+
+/// Draws a chariot's object tree (horses, chariot, driver) at (x, y).
+fn objDraw(start: u32, x: i32, y: i32) void { // 0xBD3A
+    var o = start;
+    while (o != 0) : (o = nx(o)) {
+        if (U16(o + N_VIS) == 0) continue;
+        const cur = U8(o + N_CUR);
+        const off: u32 = @intCast(U16(o + N_OFF) + 2 * cur);
+        const px = S8(o + N_DX) + S8(off) + x;
+        const py = S8(o + N_DY) + S8(off + 1) + y;
+        draw(&s_race, U16(o + N_FR) + cur, px, py);
+        W8(o + N_TICK, U8(o + N_TICK) + 1);
+        if (U8(o + N_TICK) > U8(o + N_DELAY)) {
+            W8(o + N_TICK, 0);
+            W8(o + N_CUR, U8(o + N_CUR) + 1);
+            if (U8(o + N_N) <= U8(o + N_CUR)) W8(o + N_CUR, 0);
+        }
+        if (U16(o + N_CHILD) != 0) objDraw(@intCast(U16(o + N_CHILD)), px, py);
+    }
+}
+
+/// Sets the frames of a chariot's horses and car for its type.
+fn setType(i: i32, t: u32) void { // 0xBBDD
+    const r1 = nx(obj(i));
+    const r2 = nx(r1);
+    W16(r1 + N_FR, U8(CHARIOT_FRAMES + t));
+    W16(r2 + N_FR, U8(CRASH_FRAMES + t));
+    W16(r2 + N_OFF, U16(CRASH_OFFSETS + 2 * t));
+    W16(r1 + N_VIS, ds.FLAG_ON);
+    W16(r2 + N_VIS, 0);
+}
+
+/// Sets the driver's pose for a command (whip, lean, ...).
+fn pose(i: i32, p: i32) void { // 0xBA58: driver pose child of R1
+    const last = U8(CH(i, CF_LAST_CMD));
+    if (last == p or last == RC_CRASH) return;
+    const first: u32 = @intCast(U16(nx(obj(i)) + N_CHILD));
+    if (last >= 4 and last <= 7) return;
+    var cn = first;
+    for (0..4) |_| {
+        W16(cn + N_VIS, 0);
+        if (nx(cn) != 0) cn = nx(cn);
+    }
+    cn = first;
+    var k: i32 = 0;
+    while (k < p) : (k += 1) {
+        if (nx(cn) != 0) cn = nx(cn);
+    }
+    W16(cn + N_VIS, ds.FLAG_ON);
+}
+
+// ---- neighbours and collisions ----
+
+const Rect4 = [4]i32;
+
+/// True if two rectangles {x0, y0, x1, y1} overlap (inclusive).
+fn overlap(a: *const Rect4, b: *const Rect4) bool { // root 0x81A8
+    const x0 = @max(a[0], b[0]);
+    const y0 = @max(a[1], b[1]);
+    const x1 = @min(a[2], b[2]);
+    const y1 = @min(a[3], b[3]);
+    return y1 >= y0 and x1 >= x0;
+}
+
+/// A probe rectangle from table tab, moved to (x, y).
+fn rectAt(tab: u32, x: i32, y: i32) Rect4 {
+    return .{ S16(tab) + x, S16(tab + 2) + y, S16(tab + 4) + x, S16(tab + 6) + y };
+}
+
+/// Finds what is next to chariot i on each side, ahead and behind (NB slots).
+fn neighbours(i: i32) void { // 0xD611
+    var a: [N_CHARIOTS]Rect4 = undefined;
+    var b: [N_CHARIOTS]Rect4 = undefined;
+    for (0..12) |k| W8(NB(0) + @as(u32, @intCast(k)), 0);
+    for (0..N_CHARIOTS) |j| {
+        a[j] = rectAt(PROBE_FRONT, S16(LAT(j)), S16(SY(j)));
+        b[j] = rectAt(PROBE_SIDE, S16(LAT(j)), S16(SY(j)));
+    }
+    var s: u32 = 0;
+    while (s < 6) : (s += 1) {
+        const p = rectAt(PROBES + 8 * s, S16(LAT(i)), S16(SY(i)));
+        var k: u32 = 0;
+        var j: i32 = 0;
+        while (j < N_CHARIOTS) : (j += 1) {
+            if (j == i or !active(j)) continue;
+            const ju: usize = @intCast(j);
+            if (overlap(&p, &a[ju])) {
+                if (2 * s + k < 12) W8(NB(0) + 2 * s + k, (j & 15) | 0x10);
+                k += 1;
+            }
+            if (overlap(&p, &b[ju])) {
+                if (2 * s + k < 12) W8(NB(0) + 2 * s + k, (j & 15) | 0x20);
+                k += 1;
+            }
+        }
+    }
+}
+
+/// Damages a chariot's car by n.
+fn hurtChariot(i: i32, n: i32) void { // 0xD56E
+    if (S8(CH(i, CF_STRENGTH)) > n) {
+        W8(CH(i, CF_STRENGTH), U8(CH(i, CF_STRENGTH)) - n);
+    } else W8(CH(i, CF_STRENGTH), 0);
+    if (i == PLAYER) W16(HUD_CHARIOT, ds.FLAG_ON);
+    if (S8(CH(i, CF_STRENGTH)) <= 0 and U8(CH(i, CF_LAST_CMD)) != RC_CRASH) W8(CH(i, CF_CMD), RC_CRASH);
+}
+
+/// Tires a chariot's horses by n.
+fn hurtHorses(i: i32, n: i32) void { // 0xD5C0
+    if (S8(CH(i, CF_HORSES)) > n) {
+        W8(CH(i, CF_HORSES), U8(CH(i, CF_HORSES)) - n);
+    } else W8(CH(i, CF_HORSES), 0);
+    if (i == PLAYER) W16(HUD_HORSES, ds.FLAG_ON);
+    W8(CH(i, CF_SPEED), @min(U8(CH(i, CF_MAX_SPEED)), U8(CH(i, CF_SPEED))));
+}
+
+/// Two chariots collide: the lighter one takes more damage.
+fn bump(a: i32, b: i32, chariot: bool) void { // 0xB9F9: a's type decides
+    var n: i32 = 0;
+    for (0..2) |_| {
+        const r = E.rng(100);
+        if (U8(CRASH_CHANCE + @as(u32, @intCast(U8(CH(a, CF_TYPE))))) > r) n += 1;
+    }
+    if (n == 0) return;
+    if (chariot) {
+        hurtChariot(b, n);
+    } else hurtHorses(b, 1);
+}
+
+/// Handles a bump with the chariot found in a neighbour slot.
+fn bumpSlot(i: i32, slot: u32) void { // 0xB9A7
+    if (!active(i)) return;
+    var v = U8(NB(slot));
+    const w = U8(NB(slot) + 1);
+    if (w & 0x20 != 0 and v & 0x10 != 0) v = w;
+    bump(i, v & 15, v & 0x20 != 0);
+}
+
+/// Leans into a neighbouring chariot to push it aside.
+fn lean(i: i32, slot: u32) void { // 0xB8EC
+    if (!active(i)) return;
+    var v = U8(NB(slot));
+    const w = U8(NB(slot) + 1);
+    if (w & 0x10 != 0 and v & 0x20 != 0) v = w;
+    if (v & 0x20 != 0) return hurtChariot(v & 15, 1);
+    if (v & 0x10 == 0) return;
+    const j = v & 15;
+    const old = U8(CH(j, CF_SPEED));
+    W8(CH(j, CF_SPEED), U8(CH(j, CF_SPEED)) + E.rng(10));
+    if (U8(CH(j, CF_SPEED)) < MIN_SPEED) W8(CH(j, CF_SPEED), MIN_SPEED);
+    W16(WHIPT(j), U16(FRAME));
+    hurtHorses(j, 1);
+    if (old != U8(CH(j, CF_SPEED)) and v == 3) W16(HUD_SPEED, ds.FLAG_ON);
+}
+
+/// Speeds up by d unless something is ahead; true if done.
+fn faster(i: i32, d: i32) bool { // 0xB802
+    if (U8(NB(4)) != 0) return false;
+    W8(CH(i, CF_SPEED), @max(U8(CH(i, CF_SPEED)) + d, MIN_SPEED));
+    if (i == PLAYER) W16(HUD_SPEED, ds.FLAG_ON);
+    return true;
+}
+
+/// Slows down unless something is behind; true if done.
+fn slower(i: i32) bool { // 0xB840
+    if (U8(NB(5)) != 0) return false;
+    W8(CH(i, CF_SPEED), @max(U8(CH(i, CF_SPEED)) - 5, MIN_SPEED));
+    if (i == PLAYER) W16(HUD_SPEED, ds.FLAG_ON);
+    return true;
+}
+
+/// Moves one step to the right (outside) unless blocked; true if done.
+fn goRight(i: i32) bool { // 0xB87E
+    if (U8(NB(0)) != 0 or U8(NB(1)) != 0) return false;
+    W16(LAT(i), @min(S16(LAT(i)) + 2, LAT_MAX));
+    return true;
+}
+
+/// Moves one step to the left (inside) unless blocked; true if done.
+fn goLeft(i: i32) bool { // 0xB8B6
+    if (U8(NB(3)) != 0 or U8(NB(2)) != 0) return false;
+    W16(LAT(i), @max(S16(LAT(i)) - 2, 0));
+    return true;
+}
+
+// ---- per-frame chariot logic ----
+
+/// Screen position of chariot i relative to ours; false if it is out of view.
+fn placeOnScreen(i: i32) bool { // 0xBAF5: y from the distance to the player
+    var d: i32 = @as(i16, @truncate(U16(PREV(PLAYER)) - U16(PREV(i))));
+    if (d > 0) {
+        if (d > 0xB8) d -= TRACK_LEN;
+    } else if (d < -0xB8) d += TRACK_LEN;
+    const y = d * 8 + 0x64;
+    var cur = S16(SY(i));
+    if (@abs(d) > 0x18 or (cur > 0xAA and y > 0xAA) or (cur < -0x16 and y < -0x16)) {
+        W16(SY(i), y);
+    } else {
+        cur = std.math.clamp(cur, -0x16, 0xAA);
+        const m: i32 = @intCast(@min(@abs(y - cur), 4));
+        if (cur > y) {
+            cur -= m;
+        } else if (cur < y) cur += m;
+        W16(SY(i), cur);
+    }
+    return S16(SY(i)) <= 0xAA and S16(SY(i)) >= -0x16;
+}
+
+/// A wrecked chariot stops; its horses run on without it.
+fn wrecked(i: i32) void { // 0xB6FB
+    const r2 = nx(nx(obj(i)));
+    W16(r2 + N_VIS, 0);
+    W16(nx(r2) + N_VIS, ds.FLAG_ON);
+    if (U16(CRASH_SEEN) == 0) {
+        W8(CH(i, CF_CMD), RC_OUT);
+        W8(CH(i, CF_LAST_CMD), RC_OUT);
+        W16(CH(i, CF_ACTIVE), 0);
+    }
+    W8(CH(i, CF_WRECK), U8(CH(i, CF_WRECK)) + 1);
+    if (U8(CH(i, CF_WRECK)) < 0x18) {
+        if (U8(CH(PLAYER, CF_SPEED)) > 0x46) {
+            _ = slower(i);
+        } else _ = faster(i, E.rng(10) + 10);
+        if (E.rng(2) == 0) {
+            W8(CH(i, CF_CMD), RC_LEFT);
+            return;
+        }
+    } else if (i == PLAYER) {
+        if (U16(AI_VISIBLE) == 0) {
+            for (0..N_CHARIOTS) |j| W16(CH(j, CF_ACTIVE), 0);
+            W16(nx(nx(nx(obj(3)))) + N_VIS, 0);
+            crashScene();
+            return;
+        }
+        if ((U8(CH(i, CF_WRECK)) > 0x30 and U8(CH(i, CF_MAX_SPEED)) < U8(CH(i, CF_SPEED))) or U8(CH(i, CF_SPEED)) > 0x46) _ = slower(i);
+    } else if (@divTrunc(U8(CH(i, CF_MAX_SPEED)), 3) < U8(CH(i, CF_SPEED))) _ = slower(i);
+    W8(CH(i, CF_CMD), RC_RIGHT);
+}
+
+/// Carries out a chariot's command for this frame (steer, whip, slow, lean).
+fn command(i: i32, oldy: i32) void { // 0xB490
+    var cmd = U8(CH(i, CF_CMD));
+    if (cmd == RC_NONE or cmd == RC_LEFT or cmd == RC_RIGHT) {
+        if (cmd == RC_RIGHT) {
+            if (!goRight(i) and U8(NB(1)) != 0) bumpSlot(i, 1);
+        } else if (cmd == RC_LEFT) {
+            if (!goLeft(i) and U8(NB(2)) != 0) bumpSlot(i, 2);
+        }
+        if (S16(SY(i)) > oldy and U8(NB(5)) != 0) {
+            W16(SY(i), oldy);
+            bumpSlot(i, 5);
+        }
+        if (S16(SY(i)) < oldy and U8(NB(4)) != 0) {
+            W16(SY(i), oldy);
+            bumpSlot(U8(NB(4)) & 15, 5);
+        }
+    } else if (cmd == RC_SLOW) {
+        if (!slower(i)) bumpSlot(i, 5);
+    }
+    const r1 = nx(obj(i));
+    const r2 = nx(r1);
+    const ready = (U16(r1 + N_VIS) != 0 and U8(r1 + N_CUR) == 0) or (U16(r2 + N_VIS) != 0 and U8(r2 + N_CUR) == 0);
+    if (ready) {
+        if (U8(CH(i, CF_MAX_SPEED)) < U8(CH(i, CF_SPEED))) {
+            W8(CH(i, CF_SPEED), U8(CH(i, CF_MAX_SPEED)));
+            if (i == PLAYER) W16(HUD_SPEED, ds.FLAG_ON);
+        }
+        cmd = U8(CH(i, CF_CMD));
+        switch (cmd) {
+            RC_NONE, RC_SLOW, RC_LEFT, RC_RIGHT => pose(i, 0),
+            RC_LEAN_LEFT => if (U8(NB(3)) != 0) {
+                lean(i, 3);
+                pose(i, 2);
+            } else W8(CH(i, CF_CMD), RC_WHIP),
+            RC_LEAN_RIGHT => if (U8(NB(0)) != 0) {
+                lean(i, 0);
+                pose(i, 3);
+            } else W8(CH(i, CF_CMD), RC_WHIP),
+            RC_CRASH => {
+                W16(r1 + N_VIS, 0);
+                W16(r2 + N_VIS, ds.FLAG_ON);
+            },
+            else => {},
+        }
+        if (U8(CH(i, CF_CMD)) == RC_WHIP and U8(NB(4)) == 0) { // the whip
+            if (U8(CH(i, CF_HORSES)) != 0) {
+                _ = faster(i, E.rng(10) + 10);
+                W8(CH(i, CF_HORSES), U8(CH(i, CF_HORSES)) - 1);
+                if (i == PLAYER) W16(HUD_HORSES, ds.FLAG_ON);
+            } else _ = faster(i, E.rng(10));
+            pose(i, 1);
+            W16(WHIPT(i), U16(FRAME));
+        }
+        W8(CH(i, CF_LAST_CMD), U8(CH(i, CF_CMD)));
+        W8(CH(i, CF_CMD), RC_NONE);
+        if (U8(CH(i, CF_LAST_CMD)) == RC_CRASH) {
+            W8(CH(i, CF_CMD), RC_WRECKED);
+        } else if (U8(CH(i, CF_LAST_CMD)) == RC_WRECKED) {
+            W16(r2 + N_VIS, 0);
+            W16(nx(r2) + N_VIS, ds.FLAG_ON);
+            W8(CH(i, CF_CMD), RC_WRECKED);
+        }
+    }
+    objDraw(obj(i), S16(LAT(i)), S16(SY(i)));
+}
+
+/// One race frame: advances every chariot, scrolls the view and draws everything.
+fn moveAndDraw() void { // 0xB1C0
+    W16(AI_VISIBLE, 0);
+    W16(FRAME, U16(FRAME) + 1);
+    G.g_color = BACK;
+    E.gfxTargetBg();
+    E.gfxFillRect(0, VIEW_Y0, E.SCR_W - 1, VIEW_Y1);
+    for (0..N_CHARIOTS) |i| W16(PREV(i), U16(POS(i)));
+    E.gfxSetClip(0, VIEW_Y0, E.SCR_W - 1, VIEW_Y1);
+    specks(true);
+    var i: i32 = 0;
+    while (i < N_CHARIOTS) : (i += 1) {
+        if (!active(i)) continue;
+        neighbours(i);
+        var v: i32 = undefined;
+        if (U8(NB(4)) == 0) {
+            v = U8(CH(i, CF_VELOCITY));
+        } else v = @min(U8(CH(U8(NB(4)) & 15, CF_VELOCITY)), U8(CH(i, CF_VELOCITY)));
+        if (U8(NB(5)) != 0) {
+            const o = U8(CH(U8(NB(5)) & 15, CF_VELOCITY));
+            if (o >= v) v = o;
+        }
+        W16(CH(i, CF_DIST), U16(CH(i, CF_DIST)) + v);
+        W16(POS(i), @divTrunc(U16(CH(i, CF_DIST)), DIST_PER_POINT));
+        if (U16(POS(i)) >= TRACK_LEN) {
+            W16(CH(i, CF_DIST), U16(CH(i, CF_DIST)) - LAP_DIST);
+            W16(POS(i), U16(POS(i)) - TRACK_LEN);
+            W8(CH(i, CF_LAPS), U8(CH(i, CF_LAPS)) + 1);
+            if (S8(CH(i, CF_LAPS)) > S8(LEADLAP)) {
+                W16(HUD_LAPS, ds.FLAG_ON);
+                W8(LEADLAP, U8(LEADLAP) + 1);
+                if (S8(LEADLAP) == 2) { // last lap: a white mark at the line
+                    E.gfxSetClip(0, 0, E.SCR_W - 1, E.SCR_H - 1);
+                    G.g_color = E.COL_WHITE;
+                    E.gfxLine(0x78, 0x16, 0x78, 0x1C);
+                    E.gfxSetClip(0, VIEW_Y0, E.SCR_W - 1, VIEW_Y1);
+                }
+            }
+        }
+        if (U8(CH(i, CF_LAPS)) == 3 and U8(CH(i, CF_LAST_CMD)) != RC_OUT) {
+            W8(CH(i, CF_LAST_CMD), RC_OUT);
+            W16(FIN(i), U16(FRAME));
+        }
+        const oldy = S16(SY(i));
+        const vis = placeOnScreen(i);
+        W16(CRASH_SEEN, if (vis) 0xFFFF else 0);
+        if (i != PLAYER) {
+            W16(AI_VISIBLE, U16(AI_VISIBLE) | @as(i32, if (vis) 0xFFFF else 0));
+            if (!vis and U8(CH(PLAYER, CF_LAST_CMD)) == RC_WRECKED) {
+                W8(CH(i, CF_CMD), RC_OUT);
+                W8(CH(i, CF_LAST_CMD), RC_OUT);
+                W16(CH(i, CF_ACTIVE), 0);
+            }
+        }
+        if (U8(CH(i, CF_LAST_CMD)) == RC_WRECKED) wrecked(i);
+        if (active(i)) command(i, oldy);
+    }
+    E.gfxSetClip(0, 0, E.SCR_W - 1, E.SCR_H - 1);
+    E.gfxTargetScreen();
+    E.gfxCopyBg(0, VIEW_Y0, E.SCR_W - 1, VIEW_Y1);
+    E.gfxCopyBg(0x68, 0x16, 0x113, 0x27);
+    var racing: i32 = 0;
+    i = 0;
+    while (i < N_CHARIOTS) : (i += 1) { // dots on the overview
+        if (!active(i) or U8(CH(i, CF_LAPS)) == 3) continue;
+        racing += 1;
+        G.g_color = @intCast(U16(PLACE_COLOURS + 2 * @as(u32, @intCast(i))));
+        const p: usize = @intCast(@rem(U16(POS(i)), TRACK_LEN));
+        if (s_track[p][0] != -1) E.gfxPutPixel(s_track[p][0], s_track[p][1]);
+    }
+    const last = U8(CH(PLAYER, CF_LAST_CMD));
+    if (!active(PLAYER) or last == RC_OUT) {
+        W16(OVER, ds.FLAG_ON);
+    } else if (racing == 1 and last != RC_WRECKED and last != RC_CRASH) {
+        W16(OVER, ds.FLAG_ON);
+        W16(FIN(PLAYER), U16(FRAME) + 1);
+    }
+}
+
+/// Whether track index pos is just before a turn / in a turn.
+fn beforeTurn(pos: i32) bool {
+    return pos > 0x152 or (pos > 0x8E and pos < 0xAC);
+}
+fn inTurn(pos: i32) bool {
+    return (pos != 0 and pos < 0x2A) or (pos > 0xAC and pos < 0xD5);
+}
+/// The lane (x >> 4, keeping the sign) of chariot i.
+fn laneOf(i: i32) i32 {
+    const lat = S16(LAT(i));
+    const lane: i32 = @intCast(@abs(lat) >> 4);
+    return if (lat < 0) -lane else lane;
+}
+
+/// The turns: lane-dependent slowdown, skidding at speed, and crashes.
+fn turns() void { // 0xD1AA
+    var i: i32 = 0;
+    while (i < N_CHARIOTS) : (i += 1) {
+        if (!active(i) or U8(CH(i, CF_LAST_CMD)) == RC_CRASH or U8(CH(i, CF_CMD)) == RC_CRASH) continue;
+        const pos = U16(POS(i));
+        const before = beforeTurn(pos);
+        const in = inTurn(pos);
+        const r1 = nx(obj(i));
+        if (!in and !before) {
+            const v = @max(S8(CH(i, CF_SKID)) - 3, 0);
+            W8(CH(i, CF_SKID), v);
+            W8(r1 + N_DX, v);
+            W8(CH(i, CF_VELOCITY), U8(CH(i, CF_SPEED)));
+            continue;
+        }
+        const lane: i32 = @as(u8, @truncate(@as(u32, @bitCast(laneOf(i)))));
+        const safe: u8 = @truncate(@as(u32, @bitCast((lane + 15) * 4)));
+        if (in) {
+            const sp = U8(CH(i, CF_SPEED));
+            const q = @divTrunc(U8(LANE_SLOWDOWN + @as(u32, @intCast(lane))) * sp, ((-15) - lane) * 4);
+            W8(CH(i, CF_VELOCITY), @as(i32, @as(u8, @truncate(@as(u32, @bitCast(q))))) + sp);
+        }
+        const over: i32 = @as(i8, @bitCast(safe -% @as(u8, @intCast(U8(CH(i, CF_SPEED))))));
+        var t: i32 = if (over > 0) 15 - @min(@divTrunc(over, 4), 15) else 15;
+        var cs = S8(CH(i, CF_SKID));
+        if (t > cs) {
+            cs = @min(cs + 3, t);
+        } else if (t < cs) cs = @max(cs - 3, t);
+        if (cs < 0) cs = 0;
+        W8(CH(i, CF_SKID), cs);
+        if (over < 0) {
+            t = @as(u8, @truncate(@as(u32, @bitCast(-over))));
+            if (in and E.rng(15) < @as(i8, @bitCast(@as(u8, @intCast(t))))) W8(CH(i, CF_CMD), RC_CRASH); // too fast in the turn: crash
+        }
+        const ts: i32 = @as(i8, @bitCast(@as(u8, @intCast(t))));
+        if (in and ts > 8) {
+            neighbours(i);
+            const a = U8(NB(1));
+            const b = U8(NB(1) + 1);
+            if (U8(CH(i, CF_LAST_CMD)) != RC_WRECKED) {
+                var o: i32 = -1;
+                if (a & 0x20 != 0) {
+                    o = a & 15;
+                } else if (b & 0x20 != 0) o = b & 15;
+                if (o >= 0) {
+                    bump(i, o, true);
+                    bump(o, i, true);
+                }
+            }
+            if (a == 0 and b == 0 and lane < 14) W16(LAT(i), S16(LAT(i)) + @divTrunc(ts, 8) + 1); // carried outwards
+        }
+        W8(r1 + N_DX, @min(U8(CH(i, CF_SKID)), 15));
+    }
+}
+
+/// AI: swerves right around a chariot in the way; true if it did.
+fn dodgeRight(i: i32) bool { // 0xDDED
+    const ui: u32 = @intCast(i);
+    if (U8(NB(1)) & 15 == 3) {
+        W8(CH(i, CF_CMD), RC_RIGHT);
+        W8(DODGE_DIR + ui, RC_RIGHT);
+    } else if (U8(NB(0)) & 15 == 3) {
+        W8(CH(i, CF_CMD), RC_LEAN_RIGHT);
+        W8(DODGE_DIR + ui, 0);
+    } else return false;
+    W8(DODGE_TIMER + ui, 0x19);
+    return true;
+}
+
+/// AI: swerves left around a chariot in the way; true if it did.
+fn dodgeLeft(i: i32) bool { // 0xDE40
+    const ui: u32 = @intCast(i);
+    if (U8(NB(2)) & 15 == 3) {
+        W8(CH(i, CF_CMD), RC_LEFT);
+        W8(DODGE_DIR + ui, RC_LEFT);
+    } else if (U8(NB(3)) & 15 == 3) {
+        W8(CH(i, CF_CMD), RC_LEAN_LEFT);
+        W8(DODGE_DIR + ui, 0);
+    } else return false;
+    W8(DODGE_TIMER + ui, 0x19);
+    return true;
+}
+
+/// Gives an AI chariot a steering command, optionally held for a while.
+fn steer(i: i32, cmd: i32, hold: bool) void {
+    const ui: u32 = @intCast(i);
+    W8(CH(i, CF_CMD), cmd);
+    W8(DODGE_DIR + ui, cmd);
+    if (hold) W8(DODGE_TIMER + ui, 0x19);
+}
+
+/// Distance raced by chariot i (laps and track index, 16 bits).
+fn raced(i: i32) i32 {
+    return ((S8(CH(i, CF_LAPS)) + 1) * 0x170 + U16(PREV(i))) & 0xFFFF;
+}
+
+/// The opponents' driving: speed by style and skill, dodging, lane choice.
+fn ai() void { // 0xDAEA
+    var lead: i32 = 0;
+    var i: i32 = 0;
+    while (i < N_CHARIOTS) : (i += 1) lead = @max(lead, raced(i));
+    i = 0;
+    while (i < PLAYER) : (i += 1) {
+        const ui: u32 = @intCast(i);
+        const last = U8(CH(i, CF_LAST_CMD));
+        if (!active(i) or last == RC_CRASH or last == RC_WRECKED) continue;
+        const pos = U16(POS(i));
+        const before = beforeTurn(pos);
+        const in = inTurn(pos);
+        var behind = false;
+        if (raced(i) < lead) {
+            behind = true;
+            if (U8(CH(PLAYER, CF_LAST_CMD)) == RC_WRECKED) {
+                W8(CH(i, CF_CMD), RC_SLOW);
+                continue;
+            }
+        }
+        const lane = @min(laneOf(i), 15);
+        const lane8: u8 = @truncate(@as(u32, @bitCast(lane)));
+        const safe: i32 = @as(u8, @truncate(@as(u32, @bitCast((lane + 14) * 4))));
+        neighbours(i);
+        if (!before and !in) {
+            if (U8(DODGE_TIMER + ui) != 0) {
+                W8(DODGE_TIMER + ui, U8(DODGE_TIMER + ui) - 1);
+                if (U8(DODGE_TIMER + ui) == 0) W8(DODGE_DIR + ui, 0);
+                W8(CH(i, CF_CMD), U8(DODGE_DIR + ui));
+                continue;
+            }
+            if (dodgeRight(i) or dodgeLeft(i)) continue;
+            if (U8(NB(4)) != 0) {
+                steer(i, if (lane8 < 7) RC_RIGHT else RC_LEFT, true);
+                continue;
+            }
+            if (!behind and @as(u8, @truncate(@as(u32, @intCast(U8(CH(i, CF_MAX_SPEED)) + 10)))) <= U8(CH(i, CF_SPEED))) { // the leader wanders
+                const r = E.rng(10);
+                steer(i, if (r > 6) RC_RIGHT else if (r > 2) RC_LEFT else RC_NONE, true);
+                continue;
+            }
+            if (lane8 > 10 and E.rng(2) == 0) {
+                steer(i, RC_LEFT, true);
+                continue;
+            }
+            W8(CH(i, CF_CMD), RC_WHIP);
+            W8(DODGE_DIR + ui, 0);
+            continue;
+        }
+        const r = E.rng(100) - U8(AI_SKILL_OF + ui);
+        const a: i32 = @intCast(@abs(r));
+        const tgt = AI_TARGET + ui;
+        var odds: i32 = 0;
+        switch (E.dsU8(ds.DIFFICULTY + ds.DIFF_RACE)) { // race difficulty
+            0 => {
+                if (r < 0) {
+                    const st = U8(AI_STYLE + ui);
+                    if (st <= 2) {
+                        W8(tgt, E.rng(a) + safe);
+                        W8(tgt, U8(tgt) - (if (st == 0) a >> 2 else if (st == 1) @divTrunc(a, 2) else (3 * a) >> 2));
+                    }
+                } else W8(tgt, safe);
+            },
+            1 => {
+                if (r < 0) {
+                    const st = U8(AI_STYLE + ui);
+                    if (st <= 2) {
+                        W8(tgt, E.rng(a) + safe);
+                        W8(tgt, U8(tgt) - (if (st == 0) a >> 3 else if (st == 1) a >> 2 else (3 * a) >> 3));
+                    }
+                } else W8(tgt, safe);
+                odds = 3;
+            },
+            2 => {
+                W8(tgt, safe);
+                odds = 8;
+            },
+            3 => {
+                W8(tgt, safe);
+                odds = 4;
+            },
+            else => {},
+        }
+        if (odds != 0 and E.rng(odds) == 0) W8(CH(i, CF_CMD), RC_LEFT);
+        if (U8(tgt) < U8(CH(i, CF_SPEED))) W8(CH(i, CF_SPEED), U8(tgt));
+        if (U8(CH(i, CF_SPEED)) < MIN_SPEED) W8(CH(i, CF_SPEED), MIN_SPEED);
+    }
+}
+
+// ---- player input (0xCEFC) ----
+
+/// Sets bits in MOUSE_MOVED.
+fn moved(bits: i32) void {
+    W8(MOUSE_MOVED, U8(MOUSE_MOVED) | bits);
+}
+
+/// Reads the player's keys and mouse: speed, steering, whip.
+fn input() void {
+    const key = E.platPollKey();
+    var cmd: i32 = 0;
+    var mx: i32 = 0;
+    var my: i32 = 0;
+    if (key < 0) E.intro_vars.g_quit = true;
+    if (!active(PLAYER) or U8(CH(PLAYER, CF_LAST_CMD)) == RC_CRASH or U8(CH(PLAYER, CF_CMD)) == RC_CRASH) return;
+    const b = E.platMouse(&mx, &my);
+    W8(MOUSE_MOVED, 0);
+    const dx = S16(MOUSE_CENTRE_X) - mx;
+    const dy = S16(MOUSE_CENTRE_Y) - my;
+    const outside = mx < 0x14 or mx > 0x12C or my < 0x14 or my > 0xB4;
+    if (outside) {
+        E.platMouseWarp(MOUSE_HOME_X, MOUSE_HOME_Y);
+        W16(MOUSE_CENTRE_X, MOUSE_HOME_X);
+        W16(MOUSE_CENTRE_Y, MOUSE_HOME_Y);
+    }
+    const ax = @abs(dx);
+    const ay = @abs(dy);
+    if (ay < ax) {
+        if (ax > 2) {
+            if (dx < 0) {
+                moved(1);
+            } else if (dx > 0) moved(2);
+        }
+    } else if (ay > 2) {
+        if (dy < 0) {
+            moved(8);
+        } else if (dy > 0) moved(4);
+    }
+    if (b != 0) cmd = if (b & 3 == 3) 1 else if (b & 2 != 0) 3 else 2; // both: whip, right/left: lean
+    if (!outside) {
+        W16(MOUSE_CENTRE_X, mx);
+        W16(MOUSE_CENTRE_Y, my);
+    }
+    const d = E.platDirs();
+    if (d != 0) {
+        if (d & E.DIR_UP != 0) {
+            moved(4);
+            if (U8(CH(PLAYER, CF_LAST_CMD)) == 0) cmd = if (d & E.DIR_RIGHT != 0) 3 else if (d & E.DIR_LEFT != 0) 2 else 1;
+        } else {
+            if (d & E.DIR_DOWN != 0) moved(8);
+            if (d & E.DIR_LEFT != 0) {
+                moved(2);
+            } else if (d & E.DIR_RIGHT != 0) moved(1);
+        }
+    }
+    const m = U8(MOUSE_MOVED);
+    if (m & 2 != 0) {
+        W8(CH(PLAYER, CF_CMD), RC_LEFT);
+    } else if (m & 1 != 0) {
+        W8(CH(PLAYER, CF_CMD), RC_RIGHT);
+    } else if (m & 8 != 0) W8(CH(PLAYER, CF_CMD), RC_SLOW);
+    if (cmd != 0) W8(CH(PLAYER, CF_CMD), cmd);
+}
+
+// ---- HUD (0xD3F2) ----
+
+/// Fills a HUD bar: w pixels in colour col from x0, the rest up to x1 in grey.
+fn bar(col: u16, x0: i32, y0: i32, w: i32, x1: i32, y1: i32) void {
+    G.g_color = col;
+    E.gfxFillRect(x0, y0, w + x0, y1);
+    G.g_color = 7;
+    E.gfxFillRect(w + x0, y0, x1, y1);
+}
+
+/// Draws the speed bar (S) of the HUD.
+fn hudSpeed() void { // 0xD430 / 0xD483
+    if (U8(CH(PLAYER, CF_LAST_CMD)) == RC_WRECKED) return;
+    bar(2, 0x0E, 0xB7, @max(@divTrunc(0x6E * U8(CH(PLAYER, CF_SPEED)), 0x82), 0), 0x7C, 0xBA);
+    const l: i32 = @min(@as(i32, @intCast(@abs(S16(LAT(PLAYER))) >> 4)), 15);
+    const x = @divTrunc(@as(i32, @as(u8, @truncate(@as(u32, @intCast((l + 15) * 4))))) * 0x6E, 0x82) + 0x0D; // the safe speed for this lane
+    G.g_color = 4;
+    E.gfxLine(x, 0xB7, x, 0xBA);
+}
+
+/// Draws the horses bar (H) of the HUD.
+fn hudHorses() void { // 0xD4CA
+    if (U8(CH(PLAYER, CF_LAST_CMD)) == RC_WRECKED) return;
+    bar(4, 0xC7, 0xB3, @max(@divTrunc(0x6E * S8(CH(PLAYER, CF_HORSES)), 0x3C), 0), 0x135, 0xB5);
+}
+
+/// Draws the chariot bar (C) of the HUD.
+fn hudChariot() void { // 0xD51C
+    if (U8(CH(PLAYER, CF_LAST_CMD)) == RC_WRECKED) return;
+    bar(1, 0xC7, 0xBC, @max(@divTrunc(0x6E * S8(CH(PLAYER, CF_STRENGTH)), 0x14), 0), 0x135, 0xBE);
+}
+
+/// Draws the lap counter of the HUD.
+fn hudLaps() void { // 0xD3C2
+    draw(&s_laps, @max(S8(LEADLAP), 0), 0x86, 0xB9);
+}
+
+/// Redraws the parts of the HUD that changed.
+fn hud(clear: bool) void { // 0xD3F2
+    hudSpeed();
+    if (U16(HUD_HORSES) != 0) hudHorses();
+    if (U16(HUD_CHARIOT) != 0) hudChariot();
+    if (U16(HUD_LAPS) != 0) hudLaps();
+    if (clear) {
+        W16(HUD_CHARIOT, 0);
+        W16(HUD_HORSES, 0);
+        W16(HUD_SPEED, 0);
+        W16(HUD_LAPS, 0);
+    }
+}
+
+// ---- the player is thrown out (0xD768) ----
+
+/// Clears the track view.
+fn viewClear() void { // 0xDA5E
+    G.g_color = BACK;
+    E.gfxFillRect(0, VIEW_Y0, E.SCR_W - 1, VIEW_Y1);
+    specks(false);
+}
+
+/// One frame of the crash scene; true if Esc was pressed.
+fn crashFrame() bool {
+    var esc = false;
+    while (true) {
+        const k = E.platPollKey();
+        if (k == 0) break;
+        if (k == E.KEY_ESC) esc = true;
+        if (k < 0) {
+            E.intro_vars.g_quit = true;
+            esc = true;
+        }
+    }
+    waitTicks(7);
+    E.gfxTargetScreen();
+    E.gfxCopyBg(0, VIEW_Y0, E.SCR_W - 1, VIEW_Y1);
+    return esc or E.intro_vars.g_quit;
+}
+
+/// Plays the crash animation of the player's chariot.
+fn crashScene() void {
+    E.musicStop();
+    var path: u32 = undefined;
+    var frames: u32 = undefined;
+    var n: i32 = undefined;
+    var man0: i32 = undefined;
+    var fall: bool = undefined;
+    if (E.rng(2) != 0) {
+        path = 0x8B3A;
+        frames = 0x8B04;
+        n = 0x1C;
+        man0 = 0;
+        fall = false;
+    } else {
+        path = 0x8B72;
+        frames = 0x8B20;
+        n = 0x1A;
+        man0 = 0x19;
+        fall = true;
+    }
+    const ox = S16(LAT(PLAYER));
+    var oy = S16(SY(PLAYER));
+    const x = ox + 9;
+    const y = oy + 0x1D;
+    E.gfxSetClip(0, VIEW_Y0, E.SCR_W - 1, VIEW_Y1);
+    const step = @divTrunc(U8(CH(PLAYER, CF_SPEED)) << 3, 0x4B);
+    const h = @divTrunc(0xAA - y, 2) + 0xF;
+    var hx = x - 2 * h - 0x13;
+    var hy = y + 2 * (h + 6);
+    var stop = false;
+    var s: i32 = 0;
+    while (s < h and !stop) : (s += 1) { // the horses run away
+        E.timerMark(0);
+        E.gfxTargetBg();
+        viewClear();
+        if (oy >= -0x16) {
+            oy -= step;
+            objDraw(obj(3), ox, oy);
+        }
+        draw(&s_med, MED_WHEEL, x + 0x0E, y + 6);
+        draw(&s_med, s & 1, hx, hy);
+        hx += 2;
+        hy -= 2;
+        stop = crashFrame();
+    }
+    s = 0;
+    while (!stop and s < n) : (s += 1) { // the driver tumbles
+        const us: u32 = @intCast(s);
+        E.timerMark(0);
+        E.gfxTargetBg();
+        viewClear();
+        if (s <= 7) draw(&s_med, MED_WHEEL, x + 0x0E, y + 6);
+        if (!fall and s > 0x13) draw(&s_med, MED_WHEEL, x - 9, y + 7);
+        draw(&s_med, U8(frames + us), S8(path + 2 * us) + x, S8(path + 2 * us + 1) + y);
+        stop = crashFrame();
+    }
+    hx += 0x1B;
+    hy -= 0x12;
+    if (fall) {
+        hx += 9;
+        hy -= 2;
+    }
+    s = 0;
+    while (!stop and hx < 0x13F and hy > 0x15) { // and limps off
+        s += 1;
+        E.timerMark(0);
+        E.gfxTargetBg();
+        viewClear();
+        if (!fall) draw(&s_med, MED_WHEEL, x - 9, y + 7);
+        draw(&s_med, (s & 1) + man0, hx, hy);
+        hx += 2;
+        hy -= 2;
+        stop = crashFrame();
+    }
+    E.gfxTargetScreen();
+    viewClear();
+    E.gfxSetClip(0, 0, E.SCR_W - 1, E.SCR_H - 1);
+}
+
+// ---- roster, menus, parade ----
+
+/// Makes a new opponent: home province, chariot type, style and skill.
+fn newOpponent(i: i32) void { // 0xDA8A
+    const ui: u32 = @intCast(i);
+    W8(CH(i, CF_HOME), E.rng(ds.N_PROVINCES));
+    W8(CH(i, CF_TYPE), E.rng(3));
+    const st = E.rng(4);
+    W8(AI_STYLE + ui, if (st == 3) 1 else st);
+    W8(AI_SKILL_OF + ui, E.rng(0xB) + U8(AI_SKILL) - 5);
+}
+
+/// u16 string pointer number i of a table at DS:table.
+fn tableStr(table: u32, i: i32) []const u8 {
+    return E.dsStr(E.dsU16(table + 2 * @as(u32, @intCast(i))));
+}
+
+/// Draws one opponent's box in the roster: name, chariot type, colour, style.
+fn roster(i: i32) void { // 0xCDFE
+    const ui: u32 = @intCast(i);
+    const x = S16(ROSTER_XY + 4 * ui);
+    const y = S16(ROSTER_XY + 2 + 4 * ui);
+    E.gfxBevelBox(ds.PANEL_COLOR, x, y, x + 0x64, y + 0x50);
+    const cx = x + 0x32;
+    const lh = U8(ds.FONT_HEIGHT) + U8(ds.FONT_LEADING) + 6;
+    G.g_text_color = @intCast(U16(PLACE_COLOURS + 2 * ui));
+    E.textDrawCentered(tableStr(ds.PROVINCE_NAMES, U8(CH(i, CF_HOME))), cx, y + 6);
+    if (i != PLAYER) E.textDrawCentered(tableStr(STYLE_NAMES, U8(AI_STYLE + ui)), cx, y + lh);
+    E.textDrawCentered(tableStr(TYPE_NAMES, U8(CH(i, CF_TYPE))), cx, y - lh + 0x50);
+    draw(&s_race, U8(CHARIOT_PIC + @as(u32, @intCast(U8(CH(i, CF_TYPE))))), x + 0x21, y + 0x24);
+}
+
+/// Draws a chariot in the parade (car, horses, wheel animation).
+fn chariotPic(t: i32, x: i32, anim: i32) void { // 0xC26D
+    draw(&s_race2, t + 5, x + 0x32, 0x8E);
+    draw(&s_race2, anim + 8, x, 0x82);
+    draw(&s_race2, (anim & 1) + 14, x + 0x43, 0x9E);
+}
+
+/// Animates the crowd in the parade gallery.
+fn crowd() void { // 0xC2C9
+    draw(&s_race2, U16(CROWD_FRAME), 0x124, 0x23);
+    W16(CROWD_FRAME, U16(CROWD_FRAME) + 1);
+    if (S16(CROWD_FRAME) >= 5) W16(CROWD_FRAME, 0);
+}
+
+/// Draws one parade frame on the background.
+fn paradeFrame() void {
+    E.gfxTargetBg();
+    blitEst();
+    crowd();
+}
+
+/// Prepares the gallery picture for the parades.
+fn gallerySetup() void {
+    G.g_color = E.COL_BLACK;
+    E.gfxTargetBg();
+    E.gfxFillRect(0, 0, E.SCR_W - 1, E.SCR_H - 1);
+    E.gfxDrawPic(&s_gallery.pic, 0, 0);
+    blitEst();
+    present();
+    E.uiWaitRelease();
+}
+
+/// The parade before the race: our chariot drives past the crowd.
+fn parade() void { // 0xBE40: one chariot enters
+    if (!s_have_gallery) return;
+    E.musicPlay(2);
+    gallerySetup();
+    var x: i32 = 0x14B;
+    var a: i32 = 0;
+    var stop = false;
+    while (!stop and !E.intro_vars.g_quit) {
+        E.timerMark(0);
+        paradeFrame();
+        x -= 6;
+        chariotPic(0, x, a);
+        if (x <= 0x38) break;
+        a += 1;
+        if (a >= 4) a = 0;
+        waitTicks(7);
+        present();
+        if (keyOrClick()) stop = true;
+    }
+    var sx: i32 = 0x3E;
+    a = 0;
+    while (!stop and !E.intro_vars.g_quit) {
+        E.timerMark(0);
+        paradeFrame();
+        chariotPic(0, sx - 8, a + 4);
+        waitTicks(7);
+        present();
+        if (E.rng(0x19) == 0) {
+            a = (a + 1) & 1;
+            if (sx > 0x3E) {
+                sx -= 1;
+            } else sx += 1;
+        }
+        if (keyOrClick()) stop = true;
+    }
+    E.gfxTargetScreen();
+    E.musicStop();
+    E.uiWaitRelease();
+}
+
+/// The victory parade (kind 1 = after the end summary: the triumph).
+fn victory(kind: i32) void { // 0xBF9A
+    if (!s_have_gallery) return;
+    var n: usize = 4;
+    var hi: usize = 3;
+    var ty: [10]i32 = undefined;
+    var x: [10]i32 = undefined;
+    var on: [10]bool = undefined;
+    var an: [10]i32 = undefined;
+    var stop = false;
+    if (kind == 1) {
+        n = 10;
+        hi = 9;
+        E.musicPlay(0);
+        for (0..10) |i| ty[i] = E.rng(3);
+    } else {
+        E.musicPlay(2);
+        for (0..N_CHARIOTS) |i| ty[i] = U8(CH(i, CF_TYPE));
+    }
+    for (0..n) |i| {
+        x[i] = 0x14B + 0x5A * @as(i32, @intCast(i));
+        on[i] = true;
+        an[i] = 0;
+    }
+    x[hi] += 0x2D;
+    ty[hi] = 0;
+    gallerySetup();
+    while (!stop and !E.intro_vars.g_quit and x[hi] > 0x38) {
+        E.timerMark(0);
+        paradeFrame();
+        for (0..n) |i| {
+            if (!on[i]) continue;
+            x[i] -= 6;
+            chariotPic(ty[i], x[i], an[i]);
+            if (kind == 1 and i == hi) draw(&s_race2, RACE2_LAUREL, x[i] + 0x32, 0x8E);
+            if (x[i] <= -0x5A) on[i] = false;
+            an[i] += 1;
+            if (an[i] >= 4) an[i] = 0;
+        }
+        waitTicks(7);
+        present();
+        if (keyOrClick()) stop = true;
+    }
+    var ph: i32 = 0;
+    var cnt: i32 = 0;
+    an[hi] = 0;
+    while (!stop and !E.intro_vars.g_quit) {
+        E.timerMark(0);
+        paradeFrame();
+        if (ph < 4) {
+            chariotPic(ph + 0x0B, x[hi], an[hi] + 4);
+            if (kind == 1) draw(&s_race2, RACE2_CROWN + ph, x[hi] + 0x32, 0x8E);
+        } else {
+            chariotPic(0, x[hi], an[hi] + 4);
+            if (kind == 1) draw(&s_race2, RACE2_LAUREL, x[hi] + 0x32, 0x8E);
+        }
+        waitTicks(7);
+        present();
+        cnt += 1;
+        if (U8(PARADE_PHASES + @as(u32, @intCast(ph))) < cnt) ph += 1;
+        if (ph <= 4 and E.rng(0xF) == 0) {
+            an[hi] = (an[hi] + 1) & 1;
+            if (x[hi] > 0x38) {
+                x[hi] -= 1;
+            } else x[hi] += 1;
+        }
+        if (keyOrClick() or cnt > 0x4B) stop = true;
+    }
+    if (kind != 1) E.musicStop();
+    E.gfxTargetScreen();
+    E.uiWaitRelease();
+}
+
+/// Builds the track's lateral offsets from the waypoint table.
+fn buildTrack() void { // 0xCC16
+    var n: usize = 0;
+    var px = S16(WAYPOINTS) + 1;
+    var py = S16(WAYPOINTS + 2);
+    const put = struct {
+        fn f(k: *usize, x: i32, y: i32) void {
+            s_track[k.*] = .{ @truncate(x), @truncate(y) };
+            k.* += 1;
+        }
+    }.f;
+    var b: u32 = WAYPOINTS;
+    while (b < ROSTER_XY) : (b += 4) {
+        const bx = S16(b);
+        const by = S16(b + 2);
+        if (bx == -1) {
+            var k: i32 = 0;
+            while (k < 2 and n < TRACK_LEN) : (k += 1) put(&n, -1, -1);
+            px = S16(b + 4);
+            py = S16(b + 6);
+            continue;
+        }
+        if (@abs(px - bx) > 1) {
+            if (bx < px) {
+                var v = px;
+                while (v >= bx and n < TRACK_LEN) : (v -= 1) put(&n, v, by);
+            } else {
+                var v = px;
+                while (v <= bx and n < TRACK_LEN) : (v += 1) put(&n, v, by);
+            }
+        } else if (@abs(py - by) > 1) {
+            if (by < py) {
+                var v = py;
+                while (v >= by and n < TRACK_LEN) : (v -= 1) put(&n, bx, v);
+            } else {
+                var v = py;
+                while (v <= by and n < TRACK_LEN) : (v += 1) put(&n, bx, v);
+            }
+        } else if (n < TRACK_LEN) put(&n, bx, by);
+        px = bx;
+        py = by;
+    }
+    while (n < TRACK_LEN) put(&n, -1, -1);
+    for (0..N_CHARIOTS) |i| {
+        W16(PREV(i), 0xDC);
+        W16(POS(i), 0xDC);
+    }
+}
+
+/// Frees the race sprite sets.
+fn freeSprites() void { // 0xBD24
+    E.spritesFree(&s_med);
+    E.spritesFree(&s_laps);
+    E.spritesFree(&s_race);
+}
+
+/// Frees the gallery picture and its sprites.
+fn freeGallery() void { // 0xC2F2
+    if (!s_have_gallery) return;
+    E.picFree(&s_gallery);
+    E.spritesFree(&s_race2);
+    s_have_gallery = false;
+}
+
+/// Loads raceest.cbm (background slot 3) and the gallery for the parades.
+fn loadGallery(a: *const E.Archive) void { // 0xBDD4
+    s_have_gallery = false;
+    s_est_h = 0;
+    var est: E.PicFile = undefined;
+    if (!E.picLoad(&est, a, "raceest.cbm")) return;
+    E.gfxExpandPic(&est.pic, &s_tmp);
+    const y0: usize = @intCast(@max(est.pic.y, 0)); // the slot keeps the picture's own rows
+    s_est_h = @min(est.pic.h, E.SCR_H - EST_Y);
+    if (y0 + s_est_h > E.SCR_H) s_est_h = E.SCR_H - y0;
+    @memcpy(s_est[0 .. E.SCR_W * s_est_h], s_tmp[y0 * E.SCR_W ..][0 .. E.SCR_W * s_est_h]);
+    E.picFree(&est);
+    if (E.picLoad(&s_gallery, a, E.dsStr(ds.STR_GALLERY1_CBM))) {
+        if (E.spritesLoad(&s_race2, a, E.dsStr(ds.STR_RACE2))) {
+            s_have_gallery = true;
+        } else E.picFree(&s_gallery);
+    }
+}
+
+/// Loads the race pictures and sprites (archive MRACE); false on failure.
+fn loadAll() bool { // 0xBC45 + 0xBDD4
+    var a: E.Archive = undefined;
+    if (!E.arcOpen(&a, "MRACE")) return false;
+    const race_ok = E.spritesLoad(&s_race, &a, E.dsStr(ds.STR_RACE));
+    const laps_ok = E.spritesLoad(&s_laps, &a, E.dsStr(ds.STR_LAPS));
+    var ok = race_ok and laps_ok;
+    _ = E.spritesLoad(&s_med, &a, E.dsStr(ds.STR_MED));
+    if (ok) {
+        var i: i32 = 0;
+        while (i < N_CHARIOTS) : (i += 1) {
+            var k: u8 = 0;
+            objInit(obj(i), @intCast(U16(TREE_NODES + 2 * @as(u32, @intCast(i)))), &k);
+        }
+    }
+    loadGallery(&a);
+    if (ok and !E.picLoad(&s_circus, &a, E.dsStr(ds.STR_CIRCUS_CBM))) ok = false;
+    E.arcClose(&a);
+    if (!ok) {
+        freeSprites();
+        freeGallery();
+    }
+    return ok;
+}
+
+/// Shows the talents in the Rome panel as if `shown` were the current amount.
+fn showMoney(shown: i32) void { // 0x3510 + 0x6F30(0) + 0x44E3
+    const t = U16(ds.TALENTS);
+    W16(ds.TALENTS, shown);
+    E.provinceInfoRefresh(0);
+    W16(ds.TALENTS, t);
+}
+
+/// The Skulduggery menu: bribe a driver, drug the horses, ask the Vestals.
+fn skulduggery() void { // 0xC760
+    const saved = U16(ds.TALENTS);
+    var spent: i32 = 0;
+    var done = false;
+    W16(ds.TALENTS, U16(TALENTS_LEFT));
+    E.menuDraw(M_SKULDUGGERY, E.MENU_PANEL);
+    while (!done and !E.intro_vars.g_quit) {
+        showMoney(U16(ds.TALENTS));
+        const r = E.menuRun(M_SKULDUGGERY);
+        switch (r) {
+            0 => blk: {
+                if (U16(ds.TALENTS) < BRIBE_COST) break :blk E.messageBox(tableStr(MSG_NO_TALENTS, 0));
+                if (U8(BRIBES) >= 3) break :blk E.messageBox(E.dsStr(ds.STR_ALL_OPPONENTS_BRIBED));
+                W16(ds.TALENTS, U16(ds.TALENTS) - BRIBE_COST);
+                spent += BRIBE_COST;
+                var buf: E.Text(128) = .{};
+                _ = buf.s(tableStr(COLOUR_NAMES, U8(BRIBES))).s(tableStr(MSG_BRIBED, 0));
+                const who = U8(BRIBES);
+                W8(CH(who, CF_MAX_SPEED), U8(CH(who, CF_MAX_SPEED)) - E.rng(10));
+                W8(BRIBES, U8(BRIBES) + 1);
+                E.messageBox(buf.z());
+            },
+            1 => blk: {
+                if (U16(ds.TALENTS) < HERBS_COST) break :blk E.messageBox(tableStr(MSG_NO_TALENTS, 0));
+                if (U16(HERBS_USED) != 0) break :blk E.messageBox(tableStr(MSG_ONLY_ONCE, 0));
+                W16(HERBS_USED, ds.FLAG_ON);
+                W16(ds.TALENTS, U16(ds.TALENTS) - HERBS_COST);
+                spent += HERBS_COST;
+                E.messageBox(tableStr(MSG_HERBS, 0));
+                W8(CH(PLAYER, CF_MAX_SPEED), U8(CH(PLAYER, CF_MAX_SPEED)) + E.rng(10));
+            },
+            2 => blk: {
+                if (U16(ds.TALENTS) < VESTALS_COST) break :blk E.messageBox(tableStr(MSG_NO_TALENTS, 0));
+                if (U16(VESTALS_USED) != 0) break :blk E.messageBox(tableStr(MSG_ONLY_ONCE, 0));
+                W16(VESTALS_USED, ds.FLAG_ON);
+                W16(ds.TALENTS, U16(ds.TALENTS) - VESTALS_COST);
+                spent += VESTALS_COST;
+                E.messageBox(tableStr(MSG_VESTALS, 0));
+                W8(CH(PLAYER, CF_HORSES), U8(CH(PLAYER, CF_HORSES)) + E.rng(10) + 10);
+            },
+            else => done = true,
+        }
+        if (r >= 0 and r != E.MENU_CANCEL) E.menuHilite(M_SKULDUGGERY, r, 0);
+    }
+    W16(TALENTS_LEFT, U16(ds.TALENTS));
+    W16(ds.TALENTS, saved - spent);
+}
+
+/// The betting menu: bet in steps of 10 talents, up to 100.
+fn betting() void { // 0xC8BE
+    var done = false;
+    E.menuDraw(M_BET, E.MENU_PANEL);
+    while (!done and !E.intro_vars.g_quit) {
+        W16(TALENTS_LEFT, U16(ds.TALENTS) - U16(BET));
+        showMoney(U16(TALENTS_LEFT));
+        var buf: E.Text(80) = .{};
+        _ = buf.s(E.dsStr(ds.STR_YOUR_BET)).d(U16(BET)).s(E.dsStr(ds.STR_TALENTS_ODDS))
+            .d(U8(ODDS_BY_TYPE + @as(u32, @intCast(U8(CH(PLAYER, CF_TYPE)))))).s(E.dsStr(ds.STR_TO_1));
+        G.g_color = ds.PANEL_COLOR;
+        E.gfxFillRect(0x0A, 0x96, 0x91, 0xB4);
+        E.textDrawCentered(buf.z(), 0x4E, 0x96);
+        const lim = @min(U16(ds.TALENTS), BET_MAX);
+        const r = E.menuRun(M_BET);
+        switch (r) {
+            0 => W16(BET, addCap(U16(BET), BET_STEP, lim)),
+            1 => W16(BET, subFloor(U16(BET), BET_STEP, 0)),
+            2 => W16(BET, lim),
+            else => done = true,
+        }
+        if (r != E.MENU_CANCEL) E.menuHilite(M_BET, r, 0);
+    }
+}
+
+/// Draws the circus picture with an empty track view.
+fn circus() void {
+    E.gfxDrawPic(&s_circus.pic, 0, 0);
+    G.g_color = BACK;
+    E.gfxFillRect(0, VIEW_Y0, E.SCR_W - 1, E.SCR_H - 1);
+}
+
+/// The chariot choice and the preparations (skulduggery, bets); false if the race is
+/// cancelled.
+fn chooseAndPrepare() bool {
+    while (true) { // which chariot
+        var r = E.menuRun(M_CHARIOT);
+        if (r != E.MENU_CANCEL) E.menuHilite(M_CHARIOT, r, 0);
+        if (E.intro_vars.g_quit) r = E.MENU_CANCEL;
+        if (r >= 0 and r <= 2) {
+            const cost = U8(COST_BY_TYPE + @as(u32, @intCast(r)));
+            if (cost > U16(ds.TALENTS)) {
+                E.messageBox(tableStr(MSG_NO_TALENTS, 0));
+                continue;
+            }
+            W8(CH(PLAYER, CF_TYPE), r);
+            W16(ds.TALENTS, U16(ds.TALENTS) - cost);
+            G.g_color = BACK;
+            E.gfxFillRect(6, 0x59, 0x9D, 0xC7);
+            roster(3);
+            E.messageBox(E.dsStr(ds.STR_EMPTY));
+            break;
+        }
+        if (E.intro_vars.g_quit or E.yesNo(tableStr(MSG_SURE_NO_RACE, 0))) return false;
+    }
+    circus();
+    const r4 = E.rng(4);
+    var i: i32 = 0;
+    while (i < N_CHARIOTS) : (i += 1) {
+        const t: u32 = @intCast(U8(CH(i, CF_TYPE)));
+        setType(i, t);
+        W8(CH(i, CF_MAX_SPEED), if (i == PLAYER) PLAYER_MAX_SPEED else AI_MAX_SPEED);
+        W8(CH(i, CF_HORSES), U8(HORSES_BY_TYPE + t));
+        W8(CH(i, CF_SPEED), @divTrunc(U8(CH(i, CF_MAX_SPEED)), 3));
+        W8(CH(i, CF_VELOCITY), @divTrunc(U8(CH(i, CF_MAX_SPEED)), 3));
+        W8(CH(i, CF_SKID), 0);
+        W8(CH(i, CF_STRENGTH), U8(STRENGTH_BY_TYPE + t));
+        W8(CH(i, CF_LAPS), U8(LEADLAP));
+        W8(CH(i, CF_LAST_CMD), RC_NONE);
+        W8(CH(i, CF_CMD), RC_NONE);
+        W16(CH(i, CF_DIST), START_DIST);
+        W8(CH(i, CF_WRECK), 0);
+        W16(FIN(i), ds.FLAG_ON);
+        W16(LAT(i), ((r4 + i) & 3) * 0x46);
+        W16(SY(i), 0x64);
+    }
+    W16(TALENTS_LEFT, U16(ds.TALENTS));
+    W8(BRIBES, 0);
+    W16(BET, 0);
+    W16(VESTALS_USED, 0);
+    W16(HERBS_USED, 0);
+    var go = false;
+    while (!go) { // preparations
+        if (E.intro_vars.g_quit) return false;
+        W16(TALENTS_LEFT, U16(ds.TALENTS) - U16(BET));
+        showMoney(U16(TALENTS_LEFT));
+        E.menuDraw(M_PREPARE, E.MENU_PANEL);
+        switch (E.menuRun(M_PREPARE)) {
+            0 => go = if (U16(BET) == 0 and U16(TALENTS_LEFT) != 0) E.yesNo(E.dsStr(ds.STR_YOU_HAVE_NOT_BET_RACE_ANYWAY)) else true,
+            1 => skulduggery(),
+            2 => betting(),
+            else => if (E.yesNo(tableStr(MSG_SURE_NO_RACE, 0))) return false,
+        }
+    }
+    return true;
+}
+
+/// Before the race: choose a chariot, prepare and bet; true = race, false = cancelled.
+fn prepare() bool { // 0xC30E
+    W16(FRAME, 0);
+    if (!loadAll()) return false;
+    E.gfxTargetScreen();
+    circus();
+    var i: i32 = 0;
+    while (i < N_CHARIOTS) : (i += 1) {
+        if (U16(ROSTER_TURN) != U16(ds.TURNS)) newOpponent(i);
+        W16(CH(i, CF_ACTIVE), ds.FLAG_ON);
+        W16(WHIPT(i), U16(FRAME));
+    }
+    W16(ROSTER_TURN, U16(ds.TURNS));
+    i = 0;
+    while (i < PLAYER) : (i += 1) roster(i);
+    W8(CH(PLAYER, CF_HOME), 0);
+    E.menuDraw(M_CHARIOT, E.MENU_BEVEL);
+    if (!chooseAndPrepare()) { // cancel
+        freeSprites();
+        freeGallery();
+        E.picFree(&s_circus);
+        return false;
+    }
+    W16(ds.TALENTS, U16(ds.TALENTS) - U16(BET));
+    parade();
+    E.gfxTargetScreen();
+    circus();
+    E.gfxBevelBox(0, 1, 0xAB, 0x13E, 0xC6); // colour 0 in MCGA
+    E.gfxSunkenBox(ds.PANEL_COLOR, 0x0B, 0xB4, 0x7F, 0xBD);
+    E.gfxSunkenBox(ds.PANEL_COLOR, 0xC4, 0xB0, 0x138, 0xB8);
+    E.gfxSunkenBox(ds.PANEL_COLOR, 0xC4, 0xB9, 0x138, 0xC1);
+    E.fontSelect(FONT_HUD);
+    G.g_text_color = E.COL_WHITE;
+    E.textDraw(E.dsStr(ds.STR_KEY_S), 7, 0xB5); // S(peed)
+    E.textDraw(E.dsStr(ds.STR_KEY_H), 0xBF, 0xB1); // H(orses)
+    E.textDraw(E.dsStr(ds.STR_KEY_C), 0xBF, 0xBA); // C(hariot)
+    E.fontSelect(ds.FONT_MAIN);
+    hudSpeed();
+    hudChariot();
+    hudHorses();
+    hudLaps();
+    E.gfxSaveRect(0, 0, E.SCR_W - 1, E.SCR_H - 1);
+    E.platMouseWarp(MOUSE_HOME_X, MOUSE_HOME_Y);
+    W16(MOUSE_CENTRE_X, MOUSE_HOME_X);
+    W16(MOUSE_CENTRE_Y, MOUSE_HOME_Y);
+    E.picFree(&s_circus);
+    buildTrack();
+    E.gfxTargetBg();
+    G.g_color = BACK;
+    E.gfxFillRect(0, VIEW_Y0, E.SCR_W - 1, VIEW_Y1);
+    E.gfxTargetScreen();
+    W16(RACES_ENTERED, U16(RACES_ENTERED) + 1); // races entered
+    W16(ds.GAMES_HELD, U16(ds.GAMES_HELD) + 1); // games held
+    return true;
+}
+
+// ---- result (0xC9E6) ----
+
+/// Reads a u32 counter from DGROUP / adds to it.
+fn U32(a: u32) u32 {
+    return E.dsU16(a) | @as(u32, E.dsU16(a + 2)) << 16;
+}
+fn add32(a: u32, v: u32) void {
+    const t = U32(a) +% v;
+    W16(a, t & 0xFFFF);
+    W16(a + 2, t >> 16);
+}
+
+/// The race result: places, messages, payout of the bet, prestige and popularity.
+fn result() void {
+    var ord = [4]i32{ 0, 1, 2, 3 };
+    var k: usize = 1;
+    while (k < 4) : (k += 1) { // finishing order
+        var j: usize = 3;
+        while (j >= k) : (j -= 1) {
+            const a = ord[k - 1];
+            const b = ord[j];
+            var swap = false;
+            if (U16(FIN(a)) > U16(FIN(b))) {
+                swap = true;
+            } else if (U16(FIN(a)) == U16(FIN(b))) {
+                if (U16(CH(b, CF_DIST)) > U16(CH(a, CF_DIST))) {
+                    swap = true;
+                } else if (U16(CH(b, CF_DIST)) == U16(CH(a, CF_DIST)) and E.rng(1) == 0) swap = true;
+            }
+            if (swap) {
+                ord[k - 1] = b;
+                ord[j] = a;
+            }
+        }
+    }
+    var place: i32 = 0;
+    for (ord, 0..) |o, n| {
+        if (o == PLAYER) place = @intCast(n);
+    }
+    const odds: u32 = ODDS_BY_TYPE + @as(u32, @intCast(U8(CH(PLAYER, CF_TYPE))));
+    if (U16(FIN(PLAYER)) == NOT_FINISHED) {
+        E.messageBox(tableStr(MSG_DID_NOT_FINISH, 0)); // "You Failed To Finish"
+        if (U8(odds) < 5) W8(odds, U8(odds) + 1);
+    } else {
+        E.messageBox(tableStr(MSG_PLACE, place));
+        switch (place) {
+            0 => {
+                E.prestige(10);
+                W8(ds.POPULARITY, addCap(U8(ds.POPULARITY), 1, 100));
+                const win: u32 = @intCast((U8(odds) + 1) * U16(BET));
+                W16(ds.TALENTS, @as(i64, U16(ds.TALENTS)) + win);
+                add32(BET_WINNINGS, win);
+                if (U8(odds) > 1) W8(odds, U8(odds) - 1);
+                W16(RACES_WON, U16(RACES_WON) + 1); // races won
+                victory(0);
+            },
+            1 => E.prestige(5),
+            else => {
+                if (place == 2) E.prestige(1);
+                if (U8(odds) < 5) W8(odds, U8(odds) + 1);
+            },
+        }
+        var sk = U8(AI_SKILL) + S8(SKILL_BY_PLACE + @as(u32, @intCast(place)));
+        switch (E.dsU8(ds.DIFFICULTY + ds.DIFF_RACE)) {
+            0 => sk -= 3,
+            1 => sk += 3,
+            2 => sk += 6,
+            else => {},
+        }
+        sk = @as(i8, @bitCast(@as(u8, @truncate(@as(u32, @bitCast(sk))))));
+        W8(AI_SKILL, std.math.clamp(sk, 0x4B, 0x5F));
+    }
+    if (ord[0] != PLAYER) { // the winner's home province celebrates
+        const u = PROVINCE_UNREST_0 + 32 * @as(u32, @intCast(U8(CH(ord[0], CF_HOME))));
+        W8(u, @max(S8(u) - 10, 1));
+    }
+}
+
+/// The chariot race in Rome (overlay 4): roster, preparation, race, results, payout.
+pub fn chariotRace() void { // ovl4 0xD0BA
+    W8(LEADLAP, 0xFF);
+    specksInit();
+    if (!prepare()) {
+        E.musicStop();
+        return;
+    }
+    W16(ds.LAST_RACE_TURN, U16(ds.TURNS));
+    W16(HUD_SPEED, 0);
+    W16(HUD_CHARIOT, 0);
+    W16(HUD_HORSES, 0);
+    W16(HUD_LAPS, 0);
+    W16(OVER, 0);
+    E.musicPlay(3);
+    E.timerMark(0);
+    waitTicks(0x12);
+    while (U16(OVER) == 0 and !E.intro_vars.g_quit) {
+        E.timerMark(0);
+        ai();
+        input();
+        turns();
+        moveAndDraw();
+        var i: i32 = 0;
+        while (i < N_CHARIOTS) : (i += 1) { // horses get their wind back
+            if (U16(WHIPT(i)) + 0x96 <= U16(FRAME)) {
+                W8(CH(i, CF_HORSES), addCap(S8(CH(i, CF_HORSES)), 1, U8(HORSES_BY_TYPE + @as(u32, @intCast(U8(CH(i, CF_TYPE)))))));
+                W16(WHIPT(i), U16(FRAME));
+                if (i == PLAYER) W16(HUD_HORSES, ds.FLAG_ON);
+            }
+        }
+        waitTicks(7);
+        hud(true);
+    }
+    freeSprites();
+    E.musicStop();
+    if (!E.intro_vars.g_quit) result();
+    freeGallery();
+}
+
+// ---- the end of the game (ovl4 0xDF88): summary, a triumph, the credits ----
+
+/// Shows one box of the end summary and waits for a click.
+fn summaryBox(s: []const u8) void { // 0xDFA4, one box
+    const lh = U8(ds.FONT_HEIGHT) + U8(ds.FONT_LEADING);
+    const r = E.textBox(s, 0, 1, 0x9F, 0x63);
+    const x0 = @as(i32, r.x0) - 7;
+    const y0 = @as(i32, r.y0) - 7;
+    const x1 = @as(i32, r.x1) + 7;
+    const y1 = @as(i32, r.y1) + 7;
+    const cx = @divTrunc(x0 + x1, 2);
+    E.gfxSaveRect(x0, y0, x1, y1);
+    E.gfxBevelBox(ds.PANEL_COLOR, x0, y0, x1, y1);
+    G.g_text_color = E.COL_BLACK;
+    E.textDrawCentered(s, cx, y0 + 7);
+    G.g_text_color = E.COL_WHITE;
+    E.textDrawCentered(tableStr(ds.CONTINUE_PROMPT, 0), cx, y1 - lh - 5); // "Hit any key to continue"
+    E.uiWaitClick();
+    E.gfxCopyBg(x0, y0, x1, y1);
+}
+
+/// The end-of-game summary: the career's battles, races, tribute and plunder, box by box.
+fn summary() void { // 0xDFA4
+    var b: E.Text(1200) = .{};
+    const S = E.dsStr;
+    _ = b.s(S(ds.STR_THE_MAKING_OF_A_CONQUEROR));
+    if (U16(ds.ALLIES) != 0) {
+        _ = b.s(S(ds.STR_SUCCESSFULLY_NEGOTIATED)).d(U16(ds.ALLIES)).s(S(ds.STR_ALLIANCE));
+        if (U16(ds.ALLIES) != 1) _ = b.s(S(ds.STR_PLURAL_S));
+        _ = b.s(S(ds.STR_COMMA_NEWLINE));
+    }
+    const lost: u32 = @bitCast(@as(i32, E.dsS16(ds.BATTLES)) - E.dsS16(ds.VICTORIES));
+    _ = b.s(S(ds.STR_WON)).d(U16(ds.VICTORIES)).s(S(ds.STR_BATTLES_AND_LOST)).d(lost)
+        .s(S(ds.STR_BATTLES_IN_WHICH)).d(U32(ds.ROMAN_LOSSES)).s(S(ds.STR_LEGIONNAIRES_WERE_KILLED_AND)).d(U32(ds.ENEMY_LOSSES))
+        .s(S(ds.STR_ENEMY_SOLDIERS_WERE_SLAIN));
+    const fb = E.dsU16(ds.FLEET_BATTLES);
+    const fv = E.dsU16(ds.FLEET_VICTORIES);
+    if (fb != 0) { // fleet battles
+        _ = b.s(S(ds.STR_YOU));
+        if (fv != 0) _ = b.s(S(ds.STR_WON_2)).d(fv).s(S(ds.STR_FLEET_BATTLES_AND));
+        _ = b.s(S(ds.STR_LOST));
+        if (fv -% fb +% 1 == 0) {
+            _ = b.s(S(ds.STR_ONE_FLEET_BATTLE));
+        } else {
+            if (fb == fv) {
+                _ = b.s(S(ds.STR_NO));
+            } else _ = b.d(fb -% fv);
+            _ = b.s(S(ds.STR_FLEET_BATTLES));
+        }
+        _ = b.s(S(ds.STR_IN_WHICH)).d(U32(ds.ROMAN_SHIPS_SUNK)).s(S(ds.STR_OF_YOUR_SHIPS_WERE_SUNK_AND)).d(U32(ds.ENEMY_SHIPS_SUNK))
+            .s(S(ds.STR_ENEMY_SHIPS_WERE_SUNK));
+    }
+    if (U16(ds.GAMES_HELD) != 0) { // games
+        _ = b.s(S(ds.STR_YOU_SPONSORED)).d(U16(ds.GAMES_HELD)).s(S(ds.STR_GAMES_ENTERED));
+        if (U16(RACES_ENTERED) != 0) {
+            _ = b.d(U16(RACES_ENTERED));
+        } else _ = b.s(S(ds.STR_NO_2));
+        _ = b.s(S(ds.STR_RACES_WINNING));
+        if (U16(RACES_WON) != 0) {
+            _ = b.d(U16(RACES_WON));
+        } else _ = b.s(S(ds.STR_NONE_LOWER));
+        _ = b.s(S(ds.STR_PERIOD_NEWLINES));
+    }
+    _ = b.s(S(ds.STR_YOU_COLLECTED)).d(U32(ds.TRIBUTE_TOTAL)).s(S(ds.STR_TALENTS_IN_TRIBUTE)).d(U32(BET_WINNINGS))
+        .s(S(ds.STR_TALENTS_IN_BETS_AND)).d(U32(ds.PLUNDER_TOTAL)).s(S(ds.STR_TALENTS_IN_PLUNDER));
+    summaryBox(b.z());
+    summaryBox(tableStr(EPILOGUE, 0)); // "The known world lies at your feet..."
+}
+
+/// The end of the game: summary, epilogue, triumph and the full credits.
+pub fn endSummary() void {
+    E.gfxTargetScreen();
+    summary();
+    var a: E.Archive = undefined;
+    if (E.arcOpen(&a, "MRACE")) { // 0xBDD4: the triumph's pictures
+        loadGallery(&a);
+        E.arcClose(&a);
+    }
+    victory(1); // ten chariots and a laurel
+    freeGallery();
+    E.musicStop();
+    E.endCredits();
+}
