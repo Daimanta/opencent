@@ -6,10 +6,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
     tags: ["v*"]
-  pull_request:
-  workflow_dispatch:
 
 env:
   ZIG_VERSION: 0.17.1
