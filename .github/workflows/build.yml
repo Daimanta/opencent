@@ -1,0 +1,122 @@
+# Builds OpenCent on every push and pull request, and publishes a GitHub release for a tag v<version>.
+# Downloads: opencent-<arch>-<os>.tar.gz / .zip (see .github/package.sh).
+# The game files are not public, so only the type check and the builds run here; the regression
+# tests (tests/regress.sh) need the original game and run locally.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  ZIG_VERSION: 0.17.1
+  SDL2_VERSION: 2.32.10 # SDL2 MinGW development files for the Windows build
+
+jobs:
+  # Type check, then the Linux (x86_64) and Windows (x86_64, cross-compiled) builds.
+  linux-windows:
+    runs-on: ubuntu-22.04 # the oldest supported glibc, so the Linux build runs on more systems
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+
+      - name: Type check (all code, both platform layers)
+        run: zig build check
+
+      - name: Install SDL2 (Linux)
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev pkg-config
+
+      - name: Download SDL2 (Windows, MinGW)
+        run: |
+          curl -fsSL -o sdl2.zip "https://github.com/libsdl-org/SDL/releases/download/release-${SDL2_VERSION}/SDL2-devel-${SDL2_VERSION}-mingw.zip"
+          unzip -q sdl2.zip -d "$RUNNER_TEMP"
+
+      - name: Build x86_64-linux
+        run: zig build release -Drelease-targets=x86_64-linux
+
+      - name: Build x86_64-windows
+        run: zig build release -Drelease-targets=x86_64-windows -Dsdl2="$RUNNER_TEMP/SDL2-${SDL2_VERSION}/x86_64-w64-mingw32"
+
+      - name: Smoke test
+        run: |
+          zig-out/release/opencent-x86_64-linux --version
+          zig-out/release/opencent-headless-x86_64-linux --version
+
+      - name: Package
+        run: sh .github/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opencent-linux-windows
+          path: dist/*
+
+  # aarch64 Linux, built natively on an ARM runner.
+  linux-arm:
+    runs-on: ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - name: Install SDL2
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev pkg-config
+      - name: Build aarch64-linux
+        run: zig build release -Drelease-targets=aarch64-linux
+      - name: Smoke test
+        run: zig-out/release/opencent-aarch64-linux --version
+      - name: Package
+        run: sh .github/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opencent-linux-arm
+          path: dist/*
+
+  # aarch64 macOS (Apple silicon), built natively with SDL2 from Homebrew. The program then needs
+  # SDL2 from Homebrew at run time too (brew install sdl2).
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - name: Install SDL2
+        run: brew install sdl2 pkg-config
+      - name: Build aarch64-macos
+        run: zig build release -Drelease-targets=aarch64-macos
+      - name: Smoke test
+        run: zig-out/release/opencent-aarch64-macos --version
+      - name: Package
+        run: sh .github/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opencent-macos
+          path: dist/*
+
+  # A tag v<version> (matching .version in build.zig.zon) publishes the builds as a GitHub release.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux-windows, linux-arm, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag against build.zig.zon
+        run: |
+          version=$(sed -n 's/^ *\.version = "\(.*\)",/\1/p' build.zig.zon)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME does not match .version = \"$version\" in build.zig.zon"; exit 1
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

@@ -104,7 +104,13 @@ pub fn build(b: *std.Build) void {
         if (release_only) |list| {
             if (!inList(list, name)) continue;
         }
-        const query = std.Target.Query.parse(.{ .arch_os_abi = name }) catch @panic("bad release target");
+        // This machine's own target is built as a native one for the baseline CPU, so that the
+        // system's SDL2 (pkg-config, system library paths, its libc) can be linked; Zig treats any
+        // other target as a cross-compilation and does not search the system for libraries.
+        const query: std.Target.Query = if (std.mem.eql(u8, name, hostName(b)))
+            .{ .cpu_model = .baseline }
+        else
+            std.Target.Query.parse(.{ .arch_os_abi = name }) catch @panic("bad release target");
         const rt = b.resolveTargetQuery(query);
         const install_opts: std.Build.Step.InstallArtifact.Options = .{ .dest_dir = .{ .override = release_dir }, .pdb_dir = .disabled };
 
