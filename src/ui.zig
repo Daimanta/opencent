@@ -150,18 +150,18 @@ pub fn uiPoll() bool {
     return b != 0 or k > 0;
 }
 
-/// Waits for input: IN_KEY (key in g_key), IN_LEFT or IN_RIGHT (position in the mouse globals).
-pub fn uiGetInput() i32 { // root 0x3599: 0 key, 1 left, 2 right
+/// Waits for a key (in g_key) or a left or right click (position in the mouse globals).
+pub fn uiGetInput() E.Input { // root 0x3599: 0 key, 1 left, 2 right
     while (true) {
         var b: i32 = 0;
         const k = frame(&b);
         if (b != 0) {
             g_key = 0;
-            return if (b & 1 != 0) E.IN_LEFT else E.IN_RIGHT;
+            return if (b & 1 != 0) .left else .right;
         }
         if (k > 0) {
             g_key = k & 0xFF;
-            return E.IN_KEY;
+            return .key;
         }
     }
 }
@@ -280,11 +280,13 @@ fn menuMarkers(m: u32) void { // root 0x56DA (mouse present)
 }
 
 /// Draws a menu: box (bevel or panel), items (disabled ones grey) and the title.
-pub fn menuDraw(m: u32, style: i32) void { // root 0x5638
+pub fn menuDraw(m: u32, style: E.MenuStyle) void { // root 0x5638
     const mn = Menu{ .m = m };
-    if (style == E.MENU_BEVEL) {
-        E.gfxBevelBox(ds.PANEL_COLOR, mn.x0(), mn.y0(), mn.x1(), mn.y1());
-    } else if (style == E.MENU_PANEL) panel(mn.x0(), mn.y0());
+    switch (style) {
+        .plain => {},
+        .panel => panel(mn.x0(), mn.y0()),
+        .bevel => E.gfxBevelBox(ds.PANEL_COLOR, mn.x0(), mn.y0(), mn.x1(), mn.y1()),
+    }
     var i: i32 = 0;
     while (i < mn.n()) : (i += 1) {
         E.setTextColor(mn.icolor(i));
@@ -356,11 +358,17 @@ pub fn menuRun(m: u32) i32 { // root 0x54EC, mouse path
     var r: i32 = E.MENU_NONE;
     uiWaitRelease();
     while (r == E.MENU_NONE and !E.intro_vars.g_quit)
-        r = if (uiGetInput() == E.IN_LEFT) menuHit(m, s_mx, s_my) else menuHotkey(m, g_key);
+        r = if (uiGetInput() == .left) menuHit(m, s_mx, s_my) else menuHotkey(m, g_key);
     if (E.intro_vars.g_quit) r = E.MENU_CANCEL;
     menuHilite(m, r, 1);
     uiWaitRelease();
     return r;
+}
+
+/// menuRun for a menu whose items are, in order, the tags of the enum(u8) T; Esc gives the
+/// tag for MENU_CANCEL (or an unnamed value).
+pub fn menuSelect(comptime T: type, m: u32) T {
+    return @enumFromInt(menuRun(m));
 }
 
 // ---- message box (root 0x59F8) and yes/no (root 0x5C44) ----
@@ -414,7 +422,7 @@ pub fn yesNo(s: []const u8) bool {
     w16(yes + ds.MITEM_Y1, h - 6);
     w16(no + ds.MITEM_Y1, h - 6);
     E.gfxSaveRect(x0, y0, x1, y1);
-    menuDraw(m, E.MENU_BEVEL);
+    menuDraw(m, .bevel);
     G.g_text_color = E.COL_WHITE;
     E.textDrawCentered(s, @divTrunc(x0 + x1, 2), y0 + E.BOX_MARGIN);
     const res = menuRun(m);
@@ -509,7 +517,7 @@ fn pickSlot(title: u32) i32 {
     E.gfxSaveRect(0, 0, E.SCR_W - 1, E.SCR_H - 1);
     E.gfxTargetBg();
     E.dsW16(SLOT_MENU + ds.MENU_TITLE, @intCast(title));
-    menuDraw(SLOT_MENU, E.MENU_BEVEL);
+    menuDraw(SLOT_MENU, .bevel);
     G.g_text_color = E.COL_BLACK;
     var i: i32 = 0;
     while (i < N_SLOTS) : (i += 1) E.textDraw(E.dsStr(slotName(i)), SLOT_X, SLOT_Y + SLOT_DY * i);
@@ -580,40 +588,35 @@ const LEVEL_TITLE_SIZE = 64;
 const LEVELS_X = 0xC3; // current levels beside the Fine Tuning menu
 const LEVELS_Y = 0x66;
 const LEVELS_DY = 10;
-const GC_SAVE = 0;
-const GC_LOAD = 1;
-const GC_NEW = 2;
-const GC_ABOUT = 3;
-const GC_DIFFICULTY = 4;
-const GC_QUIT = 5;
+/// The items of M_GAME_CONTROL.
+const GameControl = enum(u8) { save, load, new, about, difficulty, quit, @"continue", cancel = E.MENU_CANCEL, _ };
 
 /// Fine Tuning: sets the difficulty of each game separately.
 fn fineTuning() void {
     while (true) {
-        menuDraw(M_FINE_TUNING, E.MENU_BEVEL);
+        menuDraw(M_FINE_TUNING, .bevel);
         G.g_text_color = E.COL_WHITE; // 0x1A5C: current levels
-        var i: i32 = 0;
-        while (i < ds.N_DIFF) : (i += 1) {
-            const lvl: u32 = E.dsU8(ds.DIFFICULTY + @as(u32, @intCast(i)));
-            E.textDraw(E.dsStr(E.dsU16(ds.DIFFICULTY_NAMES + 2 * lvl)), LEVELS_X, LEVELS_Y + LEVELS_DY * i);
+        for (std.enums.values(ds.Game), 0..) |g, i| {
+            const lvl: u32 = E.difficulty(g);
+            E.textDraw(E.dsStr(E.dsU16(ds.DIFFICULTY_NAMES + 2 * lvl)), LEVELS_X, LEVELS_Y + LEVELS_DY * @as(i32, @intCast(i)));
         }
-        const gm = menuRun(M_FINE_TUNING);
-        if (gm == ds.N_DIFF or gm == E.MENU_CANCEL or E.intro_vars.g_quit) return; // Exit
-        const ug: u32 = @intCast(gm);
+        const gm = menuRun(M_FINE_TUNING); // the games, then Exit
+        if (gm >= ds.N_DIFF or E.intro_vars.g_quit) return; // Exit / Esc
+        const g: ds.Game = @enumFromInt(gm);
         const t = E.dsMut(LEVEL_TITLE)[0..LEVEL_TITLE_SIZE];
         const game_name = E.dsStr(E.dsU16((Menu{ .m = M_FINE_TUNING }).item(gm)));
         _ = E.join(t, &.{ game_name, E.dsStr(ds.STR_DIFFICULTY_MENU) });
-        menuDraw(M_LEVEL, E.MENU_BEVEL);
-        menuHilite(M_LEVEL, E.dsU8(ds.DIFFICULTY + ug), 1);
+        menuDraw(M_LEVEL, .bevel);
+        menuHilite(M_LEVEL, E.difficulty(g), 1);
         const l = menuRun(M_LEVEL);
-        if (l < ds.N_DIFF) E.dsW8(ds.DIFFICULTY + ug, @intCast(l));
+        if (l < ds.N_DIFF) E.setDifficulty(g, @intCast(l));
     }
 }
 
 /// The Difficulty menu: one level for all four games, or Fine Tuning.
 fn difficulty() void {
     while (true) {
-        menuDraw(M_DIFFICULTY, E.MENU_BEVEL);
+        menuDraw(M_DIFFICULTY, .bevel);
         var cur: i32 = E.dsU8(ds.DIFFICULTY);
         var i: u32 = 1;
         while (i < ds.N_DIFF) : (i += 1) {
@@ -637,20 +640,20 @@ fn difficulty() void {
 pub fn optionsMenu() bool {
     var quit = false;
     E.gfxSaveRect(0, 0, E.SCR_W - 1, E.SCR_H - 1);
-    menuDraw(M_GAME_CONTROL, E.MENU_BEVEL);
-    switch (menuRun(M_GAME_CONTROL)) {
-        GC_SAVE => saveGame(),
-        GC_LOAD => loadGame(),
-        GC_NEW => newGame(),
-        GC_ABOUT => {
+    menuDraw(M_GAME_CONTROL, .bevel);
+    switch (menuSelect(GameControl, M_GAME_CONTROL)) {
+        .save => saveGame(),
+        .load => loadGame(),
+        .new => newGame(),
+        .about => {
             const mn = Menu{ .m = M_GAME_CONTROL };
             E.gfxCopyBg(mn.x0(), mn.y0(), mn.x1(), mn.y1());
             var about: [400]u8 = undefined;
             messageBox(E.join(&about, &.{ about_message, version }));
         },
-        GC_DIFFICULTY => difficulty(),
-        GC_QUIT => quit = yesNo(E.dsStr(ds.STR_REALLY_QUIT)),
-        else => {},
+        .difficulty => difficulty(),
+        .quit => quit = yesNo(E.dsStr(ds.STR_REALLY_QUIT)),
+        .@"continue", .cancel, _ => {},
     }
     return quit or E.intro_vars.g_quit;
 }

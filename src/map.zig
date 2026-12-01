@@ -70,7 +70,7 @@ fn drawEndTurn() void { // root 0x4AC6
 fn drawFleets() void { // root 0x2AF6
     var i: i32 = 0;
     while (i < ds.N_FLEETS) : (i += 1) {
-        if (E.dsU8(ds.FLT(i, ds.FL_STATUS)) == ds.NONE) continue;
+        if (E.fleetStatus(i) == .none) continue;
         drawAtLocation(if (i < ds.N_ROMAN_FLEETS) SPR_FLEET else SPR_ENEMY_FLEET, E.dsU8(ds.FLT(i, ds.FL_SEA)));
     }
 }
@@ -79,7 +79,7 @@ fn drawFleets() void { // root 0x2AF6
 fn drawLegions() void { // root 0x4238
     var i: i32 = 0;
     while (i < ds.N_LEGIONS) : (i += 1) {
-        if (E.dsU8(ds.LEG(i, ds.LG_TYPE)) == ds.NONE) continue;
+        if (E.legionType(i) == .none) continue;
         const loc: i32 = E.dsU8(ds.LEG(i, ds.LG_LOCATION));
         drawAtLocation(if (loc < ds.FIRST_SEA) SPR_LEGION else SPR_LEGION_SEA, loc);
     }
@@ -102,7 +102,7 @@ pub fn mapDraw() void { // root 0x496A
     G.g_bg = s_mapbg;
     var i: u32 = 0;
     while (i < ds.N_PROVINCES) : (i += 1) {
-        if (E.dsU8(ds.PROV(@intCast(i), ds.PV_STATUS)) != 0)
+        if (E.provStatus(@intCast(i)) != .free)
             E.gfxFloodFill(E.dsS16(SEEDS + 4 * i), E.dsS16(SEEDS + 4 * i + 2), E.COL_ROMAN);
     }
     drawYear();
@@ -148,13 +148,13 @@ fn inRect(r: u32, x: i32, y: i32) bool {
     return x >= E.dsS16(r) and x <= E.dsS16(r + 4) and y >= E.dsS16(r + 2) and y <= E.dsS16(r + 6);
 }
 
-/// A click on the map at (mx, my) with button `in`: a province or sea screen, or a move.
-fn click(in: i32, mx: i32, my: i32) void {
+/// A left or right click on the map at (mx, my): a province or sea screen, or a move.
+fn click(in: E.Input, mx: i32, my: i32) void {
     const p = provinceAt(mx, my);
     if (p < ds.FIRST_SEA) {
-        if (E.dsU8(ds.PROV(p, ds.PV_STATUS)) != 0) {
+        if (E.provStatus(p) != .free) {
             E.dsW8(ds.CUR_PROVINCE, @intCast(p));
-            if (in == E.IN_LEFT) {
+            if (in == .left) {
                 E.musicStop();
                 E.provinceScreen(p);
             } else E.legionSelectMove(p); // right button: move a legion
@@ -163,11 +163,11 @@ fn click(in: i32, mx: i32, my: i32) void {
         var f: i32 = ds.NONE;
         var i: i32 = 0;
         while (i < ds.N_FLEETS) : (i += 1) {
-            if (E.dsU8(ds.FLT(i, ds.FL_SEA)) == p and E.dsU8(ds.FLT(i, ds.FL_STATUS)) != ds.NONE) f = i;
+            if (E.dsU8(ds.FLT(i, ds.FL_SEA)) == p and E.fleetStatus(i) != .none) f = i;
         }
-        if (f != ds.NONE and in == E.IN_RIGHT) {
+        if (f != ds.NONE and in == .right) {
             E.legionSelectMove(p); // legions on board
-        } else if (f < ds.N_ROMAN_FLEETS and in == E.IN_LEFT) {
+        } else if (f < ds.N_ROMAN_FLEETS and in == .left) {
             E.fleetSelectMove(p); // 0x2C6D, 0x2F58, 0x2B3E
         } else E.foreignProvince(p);
     }
@@ -183,8 +183,8 @@ pub fn mapRun() i32 {
         var my: i32 = 0;
         var redraw = false;
         E.uiMousePos(&mx, &my);
-        var key: i32 = if (in != 0) 0 else std.ascii.toUpper(@intCast(E.ui_vars.g_key));
-        if (in != 0) {
+        var key: i32 = if (in != .key) 0 else std.ascii.toUpper(@intCast(E.ui_vars.g_key));
+        if (in != .key) {
             E.uiWaitRelease();
             if (inRect(RECT_END, mx, my)) {
                 key = 'E';

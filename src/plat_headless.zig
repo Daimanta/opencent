@@ -216,13 +216,13 @@ pub fn platMouseWarp(x: i32, y: i32) void {
 }
 
 /// Scripted held direction keys: t:hN holds the direction bits N from tick t.
-pub fn platDirs() i32 {
-    var d: i32 = 0;
+pub fn platDirs() E.Dirs {
+    var d: u8 = 0;
     for (s_ev[0..s_nev]) |ev|
         if (ev.kind == 'h' and s_tick >= ev.t) {
-            d = ev.a;
+            d = @truncate(@as(u32, @bitCast(ev.a)));
         };
-    return d;
+    return @bitCast(d);
 }
 
 /// Headless time: one tick per platWait.

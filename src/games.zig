@@ -7,17 +7,17 @@ const ds = @import("ds.zig");
 const M_GAMES = 0x15C2; // "What Kind of Games?"
 const RACE_MIN_TALENTS = 5; // the cheapest bet
 const AMPHITHEATRE_COST = 50;
-const GAMES_RACE = 0; // menu items
-const GAMES_GLADIATORS = 1;
+/// The items of M_GAMES.
+const GamesItem = enum(u8) { race, gladiators, cancel = E.MENU_CANCEL, _ };
 
 /// Rome's "What Kind of Games?" menu: chariot race or gladiator show (builds the amphitheatre
 /// first). 1 = a show was held (redraw Rome).
 pub fn romeGames() bool {
-    E.menuDraw(M_GAMES, E.MENU_PANEL);
-    var r = E.menuRun(M_GAMES);
+    E.menuDraw(M_GAMES, .panel);
+    var r = E.menuSelect(GamesItem, M_GAMES);
     var held = false;
     const turn = E.dsU16(ds.TURNS);
-    if (r == GAMES_RACE) {
+    if (r == .race) {
         if (E.dsU16(ds.LAST_RACE_TURN) == turn) {
             E.messageBox(E.dsStr(ds.STR_ONLY_ONE_RACE_PER_TURN));
         } else if (E.dsU16(ds.TALENTS) < RACE_MIN_TALENTS) {
@@ -26,11 +26,11 @@ pub fn romeGames() bool {
             E.chariotRace();
             held = true;
         }
-    } else if (r == GAMES_GLADIATORS) {
+    } else if (r == .gladiators) {
         if (E.dsU16(ds.AMPHITHEATRE) == 0) {
             if (E.dsU16(ds.TALENTS) < AMPHITHEATRE_COST) {
                 E.messageBox(E.dsStr(ds.STR_YOU_NEED_AN_AMPHITHEATRE_AND));
-                r = E.MENU_CANCEL;
+                r = .cancel;
             } else {
                 E.menuDim(M_GAMES);
                 if (E.yesNo(E.dsStr(ds.STR_YOU_NEED_AN_AMPHITHEATRE))) {
@@ -41,7 +41,7 @@ pub fn romeGames() bool {
                     held = true;
                 } else {
                     E.menuActivate(M_GAMES);
-                    r = E.MENU_CANCEL;
+                    r = .cancel;
                 }
             }
         } else if (E.dsU16(ds.LAST_SHOW_TURN) == turn) {
@@ -51,6 +51,6 @@ pub fn romeGames() bool {
             held = true;
         }
     }
-    if (!held and r != E.MENU_CANCEL) E.menuHilite(M_GAMES, r, 0);
+    if (!held and r != .cancel) E.menuHilite(M_GAMES, @intFromEnum(r), 0);
     return held;
 }

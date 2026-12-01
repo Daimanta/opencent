@@ -261,7 +261,7 @@ fn idx(base: u32, k: i32) u32 {
 }
 /// The naval difficulty.
 fn diff() i32 {
-    return E.dsU8(ds.DIFFICULTY + ds.DIFF_NAVAL);
+    return E.difficulty(.naval);
 }
 /// An entry of part k of the collision table collide.lzw.
 fn col(k: usize, i: i32) i32 {
@@ -954,11 +954,11 @@ fn enemyAi() void { // 0xB734
 fn playerKeys() i32 { // 0xC390
     const d = E.platDirs();
     var r: i32 = 0;
-    if (d != 0) {
-        if (d & E.DIR_UP != 0) W8(SREQ(1), 1);
-        if (d & E.DIR_DOWN != 0) W8(SREQ(1), 0xFF);
-        if (d & E.DIR_LEFT != 0) W8(TREQ(1), 0xFF);
-        if (d & E.DIR_RIGHT != 0) W8(TREQ(1), 1);
+    if (d != E.Dirs{}) {
+        if (d.up) W8(SREQ(1), 1);
+        if (d.down) W8(SREQ(1), 0xFF);
+        if (d.left) W8(TREQ(1), 0xFF);
+        if (d.right) W8(TREQ(1), 1);
     }
     const k = E.platPollKey();
     if (k < 0) {
@@ -1422,7 +1422,7 @@ fn chooseShip(r: i32) i32 { // 0xC29D
     var k: i32 = 0;
     if (n > 1) {
         W16(M_FLAGSHIP + ds.MENU_Y1, if (n == 2) 0x76 else 0x82);
-        E.menuDraw(M_FLAGSHIP, E.MENU_BEVEL);
+        E.menuDraw(M_FLAGSHIP, .bevel);
         k = E.menuRun(M_FLAGSHIP);
         if (k == 0xFF or k >= @as(i32, @intCast(n))) return 0xFF;
     }
@@ -1579,22 +1579,22 @@ fn title() void { // 0xC12E
 }
 
 /// Fills in and shows the battle report (outcome, duel, both fleets).
-fn report(result: i32, flag: i32, duel: i32) void { // 0xB633
+fn report(result: E.NavalResult, flag: i32, duel: i32) void { // 0xB633
     const duel_msg = [4]u32{ ds.STR_EMPTY, ds.STR_THE_GODS_FROWN, ds.STR_NEPTUNE_AND_MARS_SMILE, ds.STR_SUCH_COMMANDERS };
     W16(RPT_DUEL, if (duel >= 0 and duel < 4) duel_msg[@intCast(duel)] else ds.STR_EMPTY);
     if (flag == 8) W16(RPT_DUEL, ds.STR_THE_ENEMY_ADMIRAL_FLEES);
     switch (result) {
-        1 => {
+        E.NavalResult{ .rome_sunk = true } => {
             W16(RPT_OUTCOME, if (duel & 1 != 0) ds.STR_WITH_THE_SINKING_OF_THE_FLAGSHIP else ds.STR_ALAS_YOUR_SHIP_DUEL);
             if (flag == 8) W16(RPT_OUTCOME, ds.STR_IN_SPITE_OF_COWARDLY_FLIGHT);
         },
-        2 => {
+        E.NavalResult{ .enemy_gone = true } => {
             inc16(ds.FLEET_VICTORIES); // naval victories
             W16(RPT_OUTCOME, if (duel & 1 != 0) ds.STR_IN_SPITE_OF_ADMIRALS_BATH else ds.STR_THE_ENEMY_FORCE_IS_DISHEARTENED);
             if (flag == 8) W16(RPT_OUTCOME, ds.STR_THEIR_LEADERS_FLIGHT);
         },
-        3 => W16(RPT_OUTCOME, ds.STR_THE_FLEETS_FIGHT_UNTIL_SUNSET),
-        4 => W16(RPT_OUTCOME, ds.STR_YOU_RETREAT_TO_SAFETY),
+        E.NavalResult{ .rome_sunk = true, .enemy_gone = true } => W16(RPT_OUTCOME, ds.STR_THE_FLEETS_FIGHT_UNTIL_SUNSET),
+        E.NavalResult{ .retreat = true } => W16(RPT_OUTCOME, ds.STR_YOU_RETREAT_TO_SAFETY),
         else => {},
     }
     clipBottom(0xC7);
@@ -1612,10 +1612,10 @@ fn provinceCourage(f: i32) i32 {
     return U8(ds.PROV(U8(ds.FLT(f, ds.FL_HOME)), ds.PV_COURAGE));
 }
 
-/// A naval battle (overlay 5) between Roman fleet r and enemy fleet e; returns NB_x bits
+/// A naval battle (overlay 5) between Roman fleet r and enemy fleet e; returns the outcome
 /// (1 Rome lost the fleet, 2 the enemy's is gone, 4 both still have ships: Rome retreats).
-pub fn navalBattle(r: i32, e: i32) i32 {
-    var result: i32 = 0;
+pub fn navalBattle(r: i32, e: i32) E.NavalResult {
+    var result: E.NavalResult = .{};
     var flag: i32 = 0;
     var duel: i32 = 0;
     const pal = G.g_pal;
@@ -1624,7 +1624,7 @@ pub fn navalBattle(r: i32, e: i32) i32 {
     W16(CREW_REMAINDER + 4, 0);
     const me = chooseShip(r);
     W8(TYPE(1), me);
-    if (me == 0xFF) return E.NB_RETREAT;
+    if (me == 0xFF) return .{ .retreat = true };
     var t: i32 = 0;
     while (t < ds.N_SHIP_TYPES) : (t += 1) {
         if (U16(shipsOf(e, t)) != 0) W8(TYPE(0), t);
@@ -1632,7 +1632,7 @@ pub fn navalBattle(r: i32, e: i32) i32 {
     W8(HULL(1), U8(HULL_BY_TYPE + @as(u32, @intCast(U8(TYPE(1))))));
     W8(HULL(0), U8(HULL_BY_TYPE + @as(u32, @intCast(U8(TYPE(0))))));
     E.musicStop();
-    if (!loadAll()) return 0;
+    if (!loadAll()) return .{};
     title();
     reset();
     inc16(ds.FLEET_BATTLES); // naval battles
@@ -1749,16 +1749,16 @@ pub fn navalBattle(r: i32, e: i32) i32 {
     }
     const rs = fleetShips(r);
     const es = fleetShips(e);
-    if (rs != 0 and es != 0) result = E.NB_RETREAT;
+    if (rs != 0 and es != 0) result = .{ .retreat = true };
     if (rs == 0) {
-        W8(ds.FLT(r, ds.FL_STATUS), ds.NONE);
+        E.setFleetStatus(r, .none);
         if (U8(ds.FLT(r, ds.FL_LEGION)) != ds.NONE) E.legionDestroy(U8(ds.FLT(r, ds.FL_LEGION)));
-        result = E.NB_ROME_SUNK;
+        result = .{ .rome_sunk = true };
     }
     if (es == 0) {
-        W8(ds.FLT(e, ds.FL_STATUS), ds.NONE);
+        E.setFleetStatus(e, .none);
         if (U8(ds.FLT(e, ds.FL_LEGION)) != ds.NONE) W16(ds.ENM(U8(ds.FLT(e, ds.FL_LEGION)), ds.EN_ACTIVE), 0);
-        result |= E.NB_ENEMY_GONE;
+        result.enemy_gone = true;
     }
     W16(RPT_OUR_FLEET, U16(ds.FLEET_NAMES + 2 * @as(u32, @intCast(r))));
     W16(RPT_THEIR_FLEET, U16(ds.FLEET_NAMES + 2 * @as(u32, @intCast(e))));
@@ -1781,7 +1781,7 @@ pub fn armyFleet(e: i32) void {
     var k: i32 = 0;
     while (k < ds.N_SHIP_TYPES) : (k += 1) W16(ds.FLT(ds.ARMY_AT_SEA, 2 * @as(u32, @intCast(k))), if (k == t) n else 0);
     W8(ds.FLT(ds.ARMY_AT_SEA, ds.FL_SEA), U8(ds.ENM(e, ds.EN_LOCATION)));
-    W8(ds.FLT(ds.ARMY_AT_SEA, ds.FL_STATUS), 0);
+    E.setFleetStatus(ds.ARMY_AT_SEA, .ready);
     W8(ds.FLT(ds.ARMY_AT_SEA, ds.FL_LEGION), e);
     W8(ds.FLT(ds.ARMY_AT_SEA, ds.FL_MEN_PER_SHIP), men / n);
 }

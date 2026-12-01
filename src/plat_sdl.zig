@@ -172,18 +172,20 @@ pub fn platPollKey() i32 {
 
 /// Keypad directions held down, like DS:0xA2 (1 right, 2 left, 4 down, 8 up): arrows, numeric
 /// keypad (7 9 1 3 diagonals) or W A S D.
-pub fn platDirs() i32 {
+pub fn platDirs() E.Dirs {
     const k = S.SDL_GetKeyboardState(null);
-    var d: i32 = 0;
-    if (k[S.SC_RIGHT] != 0 or k[S.SC_KP_6] != 0 or k[S.SC_D] != 0) d |= 1;
-    if (k[S.SC_LEFT] != 0 or k[S.SC_KP_4] != 0 or k[S.SC_A] != 0) d |= 2;
-    if (k[S.SC_DOWN] != 0 or k[S.SC_KP_2] != 0 or k[S.SC_S] != 0) d |= 4;
-    if (k[S.SC_UP] != 0 or k[S.SC_KP_8] != 0 or k[S.SC_W] != 0) d |= 8;
-    if (k[S.SC_KP_7] != 0) d |= 10;
-    if (k[S.SC_KP_9] != 0) d |= 9;
-    if (k[S.SC_KP_1] != 0) d |= 6;
-    if (k[S.SC_KP_3] != 0) d |= 5;
-    return d;
+    const held = struct {
+        fn any(ks: [*]const u8, codes: []const usize) bool {
+            for (codes) |c| if (ks[c] != 0) return true;
+            return false;
+        }
+    }.any;
+    return .{
+        .right = held(k, &.{ S.SC_RIGHT, S.SC_KP_6, S.SC_D, S.SC_KP_9, S.SC_KP_3 }),
+        .left = held(k, &.{ S.SC_LEFT, S.SC_KP_4, S.SC_A, S.SC_KP_7, S.SC_KP_1 }),
+        .down = held(k, &.{ S.SC_DOWN, S.SC_KP_2, S.SC_S, S.SC_KP_1, S.SC_KP_3 }),
+        .up = held(k, &.{ S.SC_UP, S.SC_KP_8, S.SC_W, S.SC_KP_7, S.SC_KP_9 }),
+    };
 }
 
 /// Moves the mouse pointer to game coordinates (x, y) (root 0x066A: INT 33h fn 4).

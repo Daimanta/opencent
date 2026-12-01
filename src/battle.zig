@@ -82,15 +82,9 @@ const SONG_INTRO = 0xC2A6; // u8 song numbers chosen for this battle
 const SONG_BATTLE = 0xC2A7;
 const CS_KILLED = 2; // CM_STATE of a commander killed in battle
 
-const T_CAV = 0;
-const T_ELEPH = 1;
-const T_INF = 2;
-const T_GEN = 3;
-const S_INIT = 0;
-const S_NORMAL = 1;
-const S_MELEE = 2;
-const S_ROUT = 3;
-const S_GONE = 4;
+/// The kinds of units (the order of the game's tables by type).
+const UnitType = enum(u8) { cavalry, elephants, infantry, general };
+const UnitState = enum(u8) { init, normal, melee, rout, gone };
 const A_DIE = 4; // the death animation
 
 /// An 18-byte unit record at [DS:0xC292].
@@ -101,10 +95,10 @@ const Unit = struct {
     turn: u16 = 0, // +4 facing change pending
     ord: [3]u8 = .{ 0, 0, 0 }, // +6..+8: dir << 6 | steps, 0x80 = none
     anim: u8 = 0, // +9
-    type: u8 = 0, // +0x0A
+    type: UnitType = .cavalry, // +0x0A
     side: u8 = 0, // +0x0B
     morale: i8 = 0, // +0x0C
-    state: u8 = 0, // +0x0D
+    state: UnitState = .init, // +0x0D
     facing: u8 = 0, // +0x0E
     frame: u8 = 0, // +0x0F
     act: u8 = 0, // +0x10 action (low nibble)
@@ -141,11 +135,11 @@ fn unit(i: i32) *Unit {
     return &U[@intCast(i)];
 }
 /// Footprint of a unit type in grid cells: W width, H height.
-fn W(t: u8) i32 {
-    return E.dsU8(UNIT_W + @as(u32, t));
+fn W(t: UnitType) i32 {
+    return E.dsU8(UNIT_W + @as(u32, @intFromEnum(t)));
 }
-fn H(t: u8) i32 {
-    return E.dsU8(UNIT_H + @as(u32, t));
+fn H(t: UnitType) i32 {
+    return E.dsU8(UNIT_H + @as(u32, @intFromEnum(t)));
 }
 /// The grid cell at (x, y); CELL_BLOCKED outside the field.
 fn cell(x: i32, y: i32) u8 {
@@ -200,7 +194,7 @@ fn gridRemove(i: i32) void { // 0xCB6C
 
 /// Marks a unit's cells in the battle grid (unless it has left the field).
 fn gridPlace(i: i32) void { // 0xCA85
-    if (unit(i).state == S_GONE) return;
+    if (unit(i).state == .gone) return;
     var ex: i32 = 0;
     var ey: i32 = 0;
     extent(unit(i), false, &ex, &ey);
@@ -214,7 +208,7 @@ fn gridPlace(i: i32) void { // 0xCA85
             const g = &Gr[@intCast(x * GRID + y)];
             if (g.* == 0) g.* = b8(i);
             if (g.* == CELL_BLOCKED) {
-                unit(i).state = S_GONE;
+                unit(i).state = .gone;
                 gridRemove(i);
                 return;
             }
@@ -291,7 +285,7 @@ fn effMorale(i: i32) i32 { // 0xB7EE
 /// Makes a unit flee towards its own edge of the field.
 fn rout(i: i32) void { // 0xD0BE
     const u = unit(i);
-    if (u.state == S_GONE) return;
+    if (u.state == .gone) return;
     const dir: i32 = if (u.side == 1) 3 else 1;
     const n: i32 = if (u.side == 1) u.y else FIELD_END - @as(i32, u.y);
     u.ord[0] = b8(dir << ORD_DIR | (n & ORD_STEPS));
@@ -306,11 +300,11 @@ fn seek(i: i32) void { // 0xB613
     var j: i32 = 1;
     while (j < N) : (j += 1) {
         const v = unit(j);
-        if (v.side == u.side or v.state == S_GONE or v.state == S_ROUT) continue;
+        if (v.side == u.side or v.state == .gone or v.state == .rout) continue;
         const dx = @as(i32, u.y) - v.y;
         const dy = @as(i32, u.x) - v.x;
         const d: u32 = (@as(u32, @as(u16, @truncate(@as(u32, @bitCast(dx * dx))))) + @as(u16, @truncate(@as(u32, @bitCast(dy * dy))))) & 0xFFFF;
-        if (d < bd or (d == bd and v.type == T_GEN)) {
+        if (d < bd or (d == bd and v.type == .general)) {
             best = j;
             bd = d;
         }
@@ -345,12 +339,12 @@ fn shiftOrders(u: *Unit) void {
 /// Moves a unit one step along its current order; -1 if it moved.
 fn move(i: i32) i32 { // 0xCDF7
     const u = unit(i);
-    if (u.men == 0 or u.state == S_GONE or u.act == A_DIE or (u.act & 0xF) == 2) return 0;
+    if (u.men == 0 or u.state == .gone or u.act == A_DIE or (u.act & 0xF) == 2) return 0;
     const o = u.ord[0];
     var n: i32 = o & ORD_STEPS;
     var moved: i32 = 0;
     if (o == ORD_NONE or n == 0) {
-        if (u.state == S_MELEE) {
+        if (u.state == .melee) {
             seek(i);
             return -1;
         }
@@ -368,7 +362,7 @@ fn move(i: i32) i32 { // 0xCDF7
     }
     n -= 1;
     setNext(i, 1);
-    if (u.state == S_ROUT and u.type != T_ELEPH) {
+    if (u.state == .rout and u.type != .elephants) {
         if (collide(i, true) == CELL_HIT) {
             n += 1;
             u.x = sx;
@@ -390,7 +384,7 @@ fn move(i: i32) i32 { // 0xCDF7
         }
         setNext(i, 0);
         moved = 0;
-        if (!enemy and u.state == S_MELEE) {
+        if (!enemy and u.state == .melee) {
             u.ord[0] = ORD_NONE;
             seek(i);
             d = (u.ord[0] >> ORD_DIR) & 3;
@@ -401,14 +395,14 @@ fn move(i: i32) i32 { // 0xCDF7
         u.ord[0] = b8(d << ORD_DIR | n);
     } else {
         u.turn = TURN_PENDING;
-        if (u.state == S_MELEE) {
+        if (u.state == .melee) {
             seek(i);
             moved = -1;
         } else shiftOrders(u);
     }
     gridPlace(i);
     if (u.y == 1 or u.y == FIELD_END) { // left the field
-        u.state = S_GONE;
+        u.state = .gone;
         gridRemove(i);
     }
     s_moved[u.side] = moved;
@@ -427,7 +421,7 @@ fn turn(i: i32) void { // 0xCCAC
     const dir: i32 = (u.ord[0] >> ORD_DIR) & 3;
     if (dir == old) {
         u.turn = 0;
-    } else if (u.type == T_INF) {
+    } else if (u.type == .infantry) {
         u.turn = 0;
         u.facing = b8(dir);
         setNext(i, 0);
@@ -435,7 +429,7 @@ fn turn(i: i32) void { // 0xCCAC
         const sx = u.x;
         const sy = u.y;
         u.facing = b8(if (iabs(dir - old) == 2) @divTrunc(dir + old, 2) else dir);
-        if (u.type == T_ELEPH or u.type == T_GEN) {
+        if (u.type == .elephants or u.type == .general) {
             const k: u32 = @intCast(old * 4 + u.facing);
             u.x = s8of(@as(i32, u.x) + dsS8(STEP_DX + k));
             u.y = s8of(@as(i32, u.y) + dsS8(STEP_DY + k));
@@ -472,10 +466,10 @@ fn generalFalls(side: u8) void { // 0xB515
     var j: i32 = 1;
     while (j < N) : (j += 1) {
         const v = unit(j);
-        if (v.side != side or v.state == S_GONE) continue;
+        if (v.side != side or v.state == .gone) continue;
         v.morale = s8of(@max(@as(i32, v.morale) - 15, 0));
         if (v.morale < E.rng(100)) {
-            v.state = S_ROUT;
+            v.state = .rout;
             rout(j);
         }
     }
@@ -483,8 +477,8 @@ fn generalFalls(side: u8) void { // 0xB515
 
 /// Damage of attacker a against target t (unit types, facing, difficulty).
 fn damage(a: *const Unit, t: *const Unit) i32 { // 0xB349
-    var f: i32 = E.dsU8(ATTACK_FACTOR + (@as(u32, a.type) * 3 + t.type) * 4 + ((@as(u32, a.facing) -% t.facing) & 3));
-    switch (E.dsU8(ds.DIFFICULTY)) { // land battle difficulty
+    var f: i32 = E.dsU8(ATTACK_FACTOR + (@as(u32, @intFromEnum(a.type)) * 3 + @intFromEnum(t.type)) * 4 + ((@as(u32, a.facing) -% t.facing) & 3));
+    switch (E.difficulty(.land)) {
         0 => if (t.side == 0) {
             f = b8(@divTrunc(3 * f, 2));
         },
@@ -497,11 +491,11 @@ fn damage(a: *const Unit, t: *const Unit) i32 { // 0xB349
         else => {},
     }
     const per: i32 = if (f != 0) @divTrunc(0x40, f) else 0x40;
-    const rolls = @divTrunc(@as(i32, a.men), E.dsU8(MEN_PER_ROLL + @as(u32, a.type))) + 1;
+    const rolls = @divTrunc(@as(i32, a.men), E.dsU8(MEN_PER_ROLL + @as(u32, @intFromEnum(a.type)))) + 1;
     var d: i32 = 0;
     var k: i32 = 0;
     while (k < rolls) : (k += 1) d += E.rng(per + 1);
-    if (t.type != T_ELEPH and d < 1) d = 1;
+    if (t.type != .elephants and d < 1) d = 1;
     return d;
 }
 
@@ -509,7 +503,7 @@ fn damage(a: *const Unit, t: *const Unit) i32 { // 0xB349
 fn fight(i: i32) void { // 0xB110
     const u = unit(i);
     if (u.men == 0) return;
-    if ((u.type != T_ELEPH and u.state == S_ROUT) or u.state == S_GONE) return;
+    if ((u.type != .elephants and u.state == .rout) or u.state == .gone) return;
     var f = [4]u8{ 0, 0, 0, 0 };
     front(i, u.facing, &f);
     var k: i32 = 0;
@@ -517,16 +511,16 @@ fn fight(i: i32) void { // 0xB110
         const v: i32 = f[@intCast(k)];
         if (v == 0 or v >= CELL_BLOCKED) continue;
         const t = unit(v);
-        if (t.side == u.side and u.type != T_ELEPH) continue;
+        if (t.side == u.side and u.type != .elephants) continue;
         setNext(i, 3);
-        if (u.type == T_ELEPH and s_eleph_panic[u.side]) { // never true in practice
+        if (u.type == .elephants and s_eleph_panic[u.side]) { // never true in practice
             const m = @max(effMorale(v) - 25, 0);
             if (E.rng(100) > m) {
-                t.state = S_ROUT;
+                t.state = .rout;
                 rout(v);
             }
         }
-        if (t.act == 0 and u.state < S_ROUT) { // the attacked unit turns to face
+        if (t.act == 0 and (u.state != .rout and u.state != .gone)) { // the attacked unit turns to face
             const d: i32 = (@as(i32, u.facing) + 2) & 3;
             if (t.facing != d) {
                 t.turn = TURN_PENDING;
@@ -534,7 +528,7 @@ fn fight(i: i32) void { // 0xB110
             }
         }
         var s: i32 = S[@intCast(v)];
-        if (t.type == T_GEN) {
+        if (t.type == .general) {
             t.men -%= 1;
             if (t.men == 0) {
                 setNext(v, A_DIE);
@@ -542,7 +536,7 @@ fn fight(i: i32) void { // 0xB110
                 if (t.side == 0) E.dsW8(ds.CMD(s_cmd, ds.CM_STATE), CS_KILLED); // the commander is killed
             }
         } else {
-            s -= if (u.type == T_GEN) 0 else damage(u, t);
+            s -= if (u.type == .general) 0 else damage(u, t);
             if (s < 0) s = 0;
         }
         S[@intCast(v)] = @truncate(s);
@@ -554,17 +548,17 @@ fn casualties() void { // 0xB435
     var i: i32 = 1;
     while (i < N) : (i += 1) {
         const u = unit(i);
-        if (u.men == 0 or u.type == T_GEN) continue;
+        if (u.men == 0 or u.type == .general) continue;
         const loss: i32 = @as(i32, u.men) - S[@intCast(i)];
         if (@as(i16, @truncate(loss << 4)) > u.men) {
             const m: i8 = s8of(@as(i32, u.morale) - b8(@divTrunc(loss, 2)));
             u.morale = @max(m, 0);
             if (u.morale < 50 and E.rng(100) > 2 * effMorale(i)) {
-                u.state = S_ROUT;
+                u.state = .rout;
                 rout(i);
             }
-        } else if (u.type == T_ELEPH and loss != 0 and E.rng(100) > 75) {
-            u.state = S_ROUT;
+        } else if (u.type == .elephants and loss != 0 and E.rng(100) > 75) {
+            u.state = .rout;
             rout(i);
         }
         u.men = S[@intCast(i)];
@@ -578,14 +572,14 @@ fn enemyAi(i: i32, frame: i32) void { // 0xB57C
     var alive: i32 = 0;
     var j: i32 = 1;
     while (j < N) : (j += 1) {
-        if (unit(j).state != S_GONE) alive += 1;
+        if (unit(j).state != .gone) alive += 1;
     }
     alive = @min(alive, 13);
     const row: u32 = MELEE_CHANCE +% (@as(u32, @bitCast(alive - 1)) & 0xFC);
-    if (unit(i).state != S_NORMAL) return;
+    if (unit(i).state != .normal) return;
     const r = E.rng(100);
     const chance: u16 = @truncate(@as(u32, @bitCast(@as(i32, A.aggr) - E.dsU8(row + @as(u32, @intCast(@divTrunc(@as(i32, unit(i).morale), 25)))))));
-    if (chance < r) unit(i).state = S_MELEE;
+    if (chance < r) unit(i).state = .melee;
 }
 
 // ---- animation and drawing ----
@@ -598,13 +592,13 @@ var s_ndraw: usize = 0; // DS:0xA928
 fn animate(i: i32) void { // 0xB878
     const u = unit(i);
     if (u.act == A_DIE) {
-        u.state = S_GONE;
+        u.state = .gone;
         gridRemove(i);
         return;
     }
     const a: u32 = u.next & 0xF;
     const d: u32 = if (a == 2) (u.next & 0x30) >> 4 else u.facing;
-    var ix: i32 = E.dsU8(ANIM_INDEX + (a * 4 + u.type) * 4 + d);
+    var ix: i32 = E.dsU8(ANIM_INDEX + (a * 4 + @intFromEnum(u.type)) * 4 + d);
     if (a == 2 and (u.facing == 2 or u.facing == 1)) ix += 1;
     u.anim = b8(ix);
     u.act = u.next;
@@ -614,7 +608,7 @@ fn animate(i: i32) void { // 0xB878
 /// Queues a unit's sprite for drawing (sorted by depth later).
 fn addDraw(i: i32, advance: bool) void { // 0xB97D
     const u = unit(i);
-    if (u.state == S_GONE or s_ndraw >= MAX_DRAWS) return;
+    if (u.state == .gone or s_ndraw >= MAX_DRAWS) return;
     const seq: u32 = E.dsU16(ANIM_SEQ + 2 * @as(u32, u.anim));
     const f: u32 = if (E.dsU8(seq) == 0xFF) u.frame else E.dsU8(seq + u.frame);
     const e = &s_draw[s_ndraw];
@@ -671,7 +665,7 @@ fn drawAll() void { // 0xBB7D
     s_ndraw = 0;
     var i: i32 = 1;
     while (i < N) : (i += 1) {
-        if (unit(i).state != S_GONE) addDraw(i, false);
+        if (unit(i).state != .gone) addDraw(i, false);
     }
     render();
 }
@@ -735,7 +729,7 @@ fn loadField(loc: i32) bool { // 0xBBC7
 }
 
 /// Splits an army into units of `per` men each and adds them to one side.
-fn makeUnits(atotal: i32, per: i32, t: u8, facing: u8, side: u8, courage: i32) void { // 0xC61C
+fn makeUnits(atotal: i32, per: i32, t: UnitType, facing: u8, side: u8, courage: i32) void { // 0xC61C
     var total = atotal;
     while (total > 0) {
         const u = unit(s_next_unit);
@@ -746,7 +740,7 @@ fn makeUnits(atotal: i32, per: i32, t: u8, facing: u8, side: u8, courage: i32) v
             .turn = TURN_PENDING,
             .men = @truncate(@min(per, total)),
             .morale = s8of(courage),
-            .anim = E.dsU8(UNIT_ANIM + @as(u32, t) * 2 + side),
+            .anim = E.dsU8(UNIT_ANIM + @as(u32, @intFromEnum(t)) * 2 + side),
             .ord = .{ ORD_NONE, ORD_NONE, ORD_NONE },
         };
         total -= per;
@@ -758,7 +752,7 @@ fn makeUnits(atotal: i32, per: i32, t: u8, facing: u8, side: u8, courage: i32) v
 fn makeArmies(legion: i32) bool { // 0xC183
     const inf: u32 = E.dsU16(ds.LEG(legion, ds.LG_INF));
     const cav: u32 = E.dsU16(ds.LEG(legion, ds.LG_CAV));
-    var per: u32 = E.dsU16(MEN_PER_COHORT + 2 * @as(u32, E.dsU8(ds.DIFFICULTY)));
+    var per: u32 = E.dsU16(MEN_PER_COHORT + 2 * @as(u32, E.difficulty(.land)));
     per = @min(@max(per, (inf + 11) / 12), COHORT_MAX);
     const en: u32 = (@as(u32, A.eleph) + 19) / 20 + 1 + (@as(u32, A.cav) + 149) / 150 + (@as(u32, A.inf) + 499) / 500;
     const ro: u32 = (cav + 149) / 150 + 1 + (inf + per - 1) / per;
@@ -770,14 +764,14 @@ fn makeArmies(legion: i32) bool { // 0xC183
     S = @splat(0);
     s_next_unit = 1;
     const cr: i32 = E.dsU8(ds.LEG(legion, ds.LG_COURAGE));
-    makeUnits(@intCast(cav), CAV_PER_UNIT, T_CAV, 3, 0, cr);
-    makeUnits(@intCast(inf), @intCast(per), T_INF, 3, 0, cr);
+    makeUnits(@intCast(cav), CAV_PER_UNIT, .cavalry, 3, 0, cr);
+    makeUnits(@intCast(inf), @intCast(per), .infantry, 3, 0, cr);
     s_general = s_next_unit;
-    makeUnits(5, 5, T_GEN, 3, 0, cr);
-    makeUnits(A.eleph, ELEPH_PER_UNIT, T_ELEPH, 1, 1, A.courage);
-    makeUnits(A.cav, CAV_PER_UNIT, T_CAV, 1, 1, A.courage);
-    makeUnits(A.inf, INF_PER_UNIT, T_INF, 1, 1, A.courage);
-    makeUnits(5, 5, T_GEN, 1, 1, A.courage);
+    makeUnits(5, 5, .general, 3, 0, cr);
+    makeUnits(A.eleph, ELEPH_PER_UNIT, .elephants, 1, 1, A.courage);
+    makeUnits(A.cav, CAV_PER_UNIT, .cavalry, 1, 1, A.courage);
+    makeUnits(A.inf, INF_PER_UNIT, .infantry, 1, 1, A.courage);
+    makeUnits(5, 5, .general, 1, 1, A.courage);
     N = s_next_unit;
     return true;
 }
@@ -804,7 +798,7 @@ fn deploy(f: u32, side: u8, add: bool) void { // 0xC322
         var k: u32 = 0;
         var i: i32 = 1;
         while (i < N) : (i += 1) {
-            if (unit(i).type != T_ELEPH) continue;
+            if (unit(i).type != .elephants) continue;
             unit(i).x = @bitCast(E.dsU8(ELEPHANT_X + 6 * f + k));
             unit(i).y = @bitCast(E.dsU8(ELEPHANT_Y + f));
             gridPlace(i);
@@ -817,7 +811,7 @@ fn deploy(f: u32, side: u8, add: bool) void { // 0xC322
     while (slot < 4) : (slot += 1) { // the first four cavalry units
         while (i < N) : (i += 1) {
             const u = unit(i);
-            if (u.side == side and u.type == T_CAV and u.x == 0 and u.y == 0) break;
+            if (u.side == side and u.type == .cavalry and u.x == 0 and u.y == 0) break;
         }
         if (i >= N) break;
         const u = unit(i);
@@ -840,7 +834,7 @@ fn deploy(f: u32, side: u8, add: bool) void { // 0xC322
         var s: u32 = 0;
         var placed = false;
         while (!placed and counter <= 0x11) {
-            const general = u.type == T_GEN;
+            const general = u.type == .general;
             if (general) {
                 s = 0x10;
             } else {
@@ -851,7 +845,7 @@ fn deploy(f: u32, side: u8, add: bool) void { // 0xC322
             place(u, base + 2 + 2 * s, add);
             if (side == 1) {
                 u.x = s8of(@as(i32, u.x) + 1 - W(u.type));
-                if (u.type != T_INF) u.y -%= 1;
+                if (u.type != .infantry) u.y -%= 1;
             }
             placed = collide(i, false) == 0 or general;
         }
@@ -886,7 +880,7 @@ fn giveTactic(rec: u32, side: u8) void { // 0xC555
                 u.ord[k] = dir << ORD_DIR | n;
             }
         }
-        u.state = S_NORMAL;
+        u.state = .normal;
     }
 }
 
@@ -935,7 +929,7 @@ fn setup(loc: i32, legion: i32) bool { // 0xBE6C
     }
     G.g_fb = s_field;
     E.gfxSaveRect(0, 0, E.SCR_W - 1, E.SCR_H - 1);
-    E.menuDraw(M_FORMATION, E.MENU_BEVEL); // "Choose Formation"
+    E.menuDraw(M_FORMATION, .bevel); // "Choose Formation"
     if (!makeArmies(legion)) return false;
     const style: i32 = E.dsU8(ds.PROV(A.home, ds.PV_FORMATION));
     const size: i32 = (@as(i32, E.dsU16(ENEMY_UNITS)) - 2) >> 2;
@@ -957,7 +951,7 @@ fn setup(loc: i32, legion: i32) bool { // 0xBE6C
         s_etac = pickPct(p + @as(u32, s_pfor) * 5, E.rng(100));
     } else s_etac = b8(E.rng(4));
     s_aggressive = E.dsU8(tactic(s_efor, s_etac) + 8);
-    E.menuDraw(M_TACTIC, E.MENU_BEVEL); // "Choose Tactic"
+    E.menuDraw(M_TACTIC, .bevel); // "Choose Tactic"
     const tac = E.menuRun(M_TACTIC);
     if (tac == E.MENU_CANCEL) return false;
     s_ptac = b8(tac);
@@ -999,7 +993,7 @@ fn dottedLine(ax0: i32, ay0: i32, x1: i32, y1: i32) void { // root 0x97E2 with 0
 }
 
 /// Screen centre of a unit of this type and facing at grid (x, y).
-fn centre(t: u8, facing: i32, x: i32, y: i32, cx: *i32, cy: *i32) void { // 0xDC1B
+fn centre(t: UnitType, facing: i32, x: i32, y: i32, cx: *i32, cy: *i32) void { // 0xDC1B
     var w = W(t);
     var h = H(t);
     if (facing == 2 or facing == 0) std.mem.swap(i32, &w, &h);
@@ -1019,7 +1013,7 @@ const VOICE_SIN = [16]i32{ 16, 15, 11, 6, 0, -6, -11, -15, -16, -15, -11, -6, 0,
 /// Draws a unit's planned orders as dotted lines.
 fn showOrders(i: i32) void { // 0xDA65
     const u = unit(i);
-    if (u.state == S_GONE) return;
+    if (u.state == .gone) return;
     G.g_color = 1;
     var px: [4]i32 = undefined;
     var py: [4]i32 = undefined;
@@ -1046,7 +1040,7 @@ fn showOrders(i: i32) void { // 0xDA65
     for (1..4) |k| {
         if (px[k] != -1 and px[k - 1] != -1) dottedLine(px[k - 1], py[k - 1], px[k], py[k]);
     }
-    if (u.type == T_GEN) { // the general's voice
+    if (u.type == .general) { // the general's voice
         const r = cmd8(ds.CM_VOICE);
         var a: usize = 0;
         while (a < 64) : (a += 1) {
@@ -1075,15 +1069,15 @@ fn unitInfo(i: i32) void { // 0xDCA2
     toScreen(u.x, u.y, &sx, &sy);
     const x0: i32 = if (sx < E.SCR_CX) 0xF7 else 2;
     var b: E.Text(160) = .{};
-    if (u.type != T_GEN) {
+    if (u.type != .general) {
         E.gfxBevelBox(ds.PANEL_COLOR, x0, 0x18, x0 + 0x46, 0x40);
         _ = b.s(E.roman(@intCast(i))).s(if (u.side == 1) E.dsStr(ds.STR_UNIT) else tableStr(COHORT_WORD, 0));
         G.g_text_color = E.COL_WHITE;
         E.textDraw(b.z(), x0 + 5, 0x1D);
         var m: E.Text(160) = .{};
-        _ = m.d(u.men).s(tableStr(UNIT_TYPE_WORDS, u.type));
+        _ = m.d(u.men).s(tableStr(UNIT_TYPE_WORDS, @intFromEnum(u.type)));
         E.textDraw(m.z(), x0 + 5, lh + 0x1D);
-        if (u.state == S_ROUT) {
+        if (u.state == .rout) {
             G.g_text_color = E.COL_PROMPT;
             E.textDraw(E.dsStr(ds.STR_PANICKED), x0 + 5, 2 * lh + 0x1D);
         } else {
@@ -1195,17 +1189,17 @@ fn whichButton(key: i32) i32 { // 0xD9A8
 /// Melee: the unit attacks in the direction of the order.
 fn meleeUnit(i: i32, o: u8) void { // 0xD818
     const u = unit(i);
-    if (u.type == T_GEN) return;
+    if (u.type == .general) return;
     const n = u.ord[0] & ORD_STEPS;
     var b: E.Text(96) = .{};
     _ = b.s(tableStr(RELEASE_WORD, 0)).s(tableStr(COHORT_WORD, 0)).s(E.dsStr(ds.STR_SPACE)).s(E.roman(@intCast(i)));
     E.messageBox(b.z());
-    if (u.state == S_MELEE) {
+    if (u.state == .melee) {
         u.ord[0] &= ORD_DIR_MASK;
-        u.state = S_NORMAL;
+        u.state = .normal;
     }
-    if (u.state == S_NORMAL) {
-        u.state = S_MELEE;
+    if (u.state == .normal) {
+        u.state = .melee;
         seek(i);
         if (n != 0) {
             u.ord[1] = u.ord[0];
@@ -1219,8 +1213,8 @@ fn retreatUnit(i: i32, o: u8) void { // 0xD7AC
     const u = unit(i);
     const n = u.ord[0] & ORD_STEPS;
     E.messageBox(E.dsStr(ds.STR_RUN_AWAY));
-    if (u.state == S_GONE) return;
-    if (u.state == S_MELEE) u.state = S_NORMAL;
+    if (u.state == .gone) return;
+    if (u.state == .melee) u.state = .normal;
     rout(i);
     if (n != 0) {
         u.ord[1] = u.ord[0];
@@ -1234,8 +1228,8 @@ fn restore() void {
 }
 
 /// The key from the last uiGetInput, upper case (0 for a click).
-fn keyOf(in: i32) i32 {
-    if (in != 0) return 0;
+fn keyOf(in: E.Input) i32 {
+    if (in != .key) return 0;
     const k = E.ui_vars.g_key;
     return if (k >= 'a' and k <= 'z') k - 32 else k;
 }
@@ -1263,7 +1257,7 @@ fn commandUnit() void { // 0xD36A
     showOrders(i);
     const can = inVoice(i);
     E.uiWaitRelease();
-    if (unit(i).state == S_ROUT or !can) {
+    if (unit(i).state == .rout or !can) {
         _ = E.uiGetInput();
         restore();
         return;
@@ -1272,12 +1266,12 @@ fn commandUnit() void { // 0xD36A
     const o: u8 = (o0 & ORD_DIR_MASK) | @as(u8, if (o0 & ORD_STEPS != 0) 1 else 0);
     const in = E.uiGetInput();
     const key = keyOf(in);
-    if (in == 0 and key == E.KEY_ESC) return restore();
+    if (in == .key and key == E.KEY_ESC) return restore();
     E.uiMousePos(&mx, &my);
     gridAt(mx, my, &gx, &gy);
     var j: i32 = cell(gx, gy);
     if (j != i) j = unitNear(gx, gy);
-    if (in == E.IN_LEFT and j == i) { // drag from the unit to where it should go
+    if (in == .left and j == i) { // drag from the unit to where it should go
         var changed = false;
         var lx = gx;
         var ly = gy;
@@ -1299,12 +1293,12 @@ fn commandUnit() void { // 0xD36A
         }
         if (changed) {
             unit(i).turn = TURN_PENDING;
-            unit(i).state = S_NORMAL;
+            unit(i).state = .normal;
         }
         return restore();
     }
     restore();
-    const k = whichButton(if (in != 0) 0 else key);
+    const k = whichButton(if (in != .key) 0 else key);
     if (k == 2) {
         meleeUnit(i, o);
     } else if (k == 3) retreatUnit(i, o);
@@ -1316,8 +1310,8 @@ fn commandScreen() bool { // 0xD1C8
     buttons();
     const in = E.uiGetInput();
     const key = keyOf(in);
-    if (in == 0 and key == E.KEY_ESC) return true;
-    if (in == 0 and key != 'M' and key != 'R' and key != 'D' and key != 'S') return false;
+    if (in == .key and key == E.KEY_ESC) return true;
+    if (in == .key and key != 'M' and key != 'R' and key != 'D' and key != 'S') return false;
     switch (whichButton(key)) {
         0 => { // Select Roman Unit: show all orders
             E.gfxSaveRect(0, 0, E.SCR_W - 1, E.SCR_H - 1);
@@ -1340,13 +1334,13 @@ fn commandScreen() bool { // 0xD1C8
             while (i < N) : (i += 1) {
                 const u = unit(i);
                 if (u.side != 0) continue;
-                if (u.state == S_MELEE) {
+                if (u.state == .melee) {
                     u.ord[0] &= ORD_DIR_MASK;
-                    u.state = S_NORMAL;
+                    u.state = .normal;
                 }
-                if (u.state != S_NORMAL) continue;
-                if (u.type != T_GEN) {
-                    u.state = S_MELEE;
+                if (u.state != .normal) continue;
+                if (u.type != .general) {
+                    u.state = .melee;
                     seek(i);
                 } else u.ord[0] &= ORD_DIR_MASK;
             }
@@ -1358,8 +1352,8 @@ fn commandScreen() bool { // 0xD1C8
             var i: i32 = 1;
             while (i < N) : (i += 1) {
                 const u = unit(i);
-                if (u.side != 0 or u.state == S_GONE) continue;
-                if (u.state == S_MELEE) u.state = S_NORMAL;
+                if (u.side != 0 or u.state == .gone) continue;
+                if (u.state == .melee) u.state = .normal;
                 rout(i);
             }
             E.uiWaitRelease();
@@ -1389,7 +1383,7 @@ fn over() bool { // 0xE5E8
     var i: i32 = 1;
     while (i < N) : (i += 1) {
         const u = unit(i);
-        if (u.men == 0 or u.type == T_GEN or u.state == S_GONE or u.state == S_ROUT) continue;
+        if (u.men == 0 or u.type == .general or u.state == .gone or u.state == .rout) continue;
         if (u.side != 0) {
             enemy = true;
         } else rome = true;
@@ -1429,13 +1423,13 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
         if (u.men == 0) continue;
         const men: u32 = @as(u16, @bitCast(u.men));
         if (u.side == 0) {
-            if (u.state != S_ROUT and u.state != S_GONE and u.type != T_GEN) won = true;
-            if (u.type == T_CAV) rc += men;
-            if (u.type == T_INF) ri += men;
+            if (u.state != .rout and u.state != .gone and u.type != .general) won = true;
+            if (u.type == .cavalry) rc += men;
+            if (u.type == .infantry) ri += men;
         } else {
-            if (u.type == T_CAV) ec += men;
-            if (u.type == T_ELEPH) ee += men;
-            if (u.type == T_INF) ei += men;
+            if (u.type == .cavalry) ec += men;
+            if (u.type == .elephants) ee += men;
+            if (u.type == .infantry) ei += men;
         }
     }
     const rlost: u32 = @as(u16, @truncate(@as(u32, E.dsU16(ds.LEG(legion, ds.LG_INF))) +% E.dsU16(ds.LEG(legion, ds.LG_CAV)) -% ri -% rc));
@@ -1498,7 +1492,7 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
     add32(ds.ROMAN_LOSSES, rlost);
     add32(ds.ENEMY_LOSSES, elost);
     E.uiWaitClick();
-    if (cmd8(ds.CM_STATE) == CS_KILLED and E.dsU8(ds.LEG(legion, ds.LG_TYPE)) != ds.NONE) E.assignCommander(legion);
+    if (cmd8(ds.CM_STATE) == CS_KILLED and E.legionType(legion) != .none) E.assignCommander(legion);
     return won;
 }
 
@@ -1520,11 +1514,11 @@ fn battleFrame(frame: i32) void {
     i = 1;
     while (i < N) : (i += 1) {
         const u = unit(i);
-        if (u.state == S_GONE) continue;
+        if (u.state == .gone) continue;
         if (u.frame == 0) {
             if (u.turn == 0) {
                 if (move(i) == 0) fight(i);
-                if (u.state == S_ROUT and u.type == T_ELEPH) elephantRampage(i);
+                if (u.state == .rout and u.type == .elephants) elephantRampage(i);
             } else turn(i);
             if (u.side == 1) enemyAi(i, frame);
             animate(i);
@@ -1600,7 +1594,7 @@ pub fn landBattle(loc: i32, legion: i32, enemy: i32) i32 {
         if (s_aggressive == 1 and s_idle[1] >= 10) {
             var i: i32 = 1;
             while (i < N) : (i += 1) {
-                if (unit(i).side == 1 and unit(i).state == S_NORMAL) unit(i).state = S_MELEE;
+                if (unit(i).side == 1 and unit(i).state == .normal) unit(i).state = .melee;
             }
         }
     }

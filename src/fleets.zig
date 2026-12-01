@@ -17,10 +17,8 @@ const SPR_TARGET = 7; // `init` frame 7 (DS:0xC0F2): where a fleet can sail
 const SPR_SHIPS = 9; // `init` frames 9-11: trireme, quinquereme, galleon
 const SPR_UP = 12; // frames 12, 13: the + / - arrows of the buy box
 const SPR_DOWN = 13;
-const BUY_OK = 0; // M_BUY items; the arrows are items 2, 3
-const BUY_CANCEL = 1;
-const BUY_MORE = 2;
-const BUY_LESS = 3;
+/// The items of M_BUY; the arrows are items too.
+const BuyItem = enum(u8) { ok, cancel, more, less, esc = E.MENU_CANCEL, _ };
 const BUY_DRAWN = 2; // items drawn as text
 const BUY_ITEMS = 4;
 const BUY_X0 = 0x54; // the buy box
@@ -80,7 +78,7 @@ fn allShips(f: i32) u32 {
 }
 /// Fleet f exists.
 fn exists(f: i32) bool {
-    return E.dsU8(ds.FLT(f, ds.FL_STATUS)) != ds.NONE;
+    return E.fleetStatus(f) != .none;
 }
 /// DGROUP address of field `off` of ship type t.
 fn shipType(t: i32, off: u32) u32 {
@@ -103,7 +101,7 @@ fn shipScreen(f: i32) void { // root 0x2A30
         _ = b.z();
         @memcpy(s[sp + 1 ..][0 .. b.len + 1], b.buf[0 .. b.len + 1]);
     }
-    E.menuDraw(M_SHIPS, E.MENU_PANEL);
+    E.menuDraw(M_SHIPS, .panel);
     E.gfxDrawPic(E.uiSprite(SPR_SHIPS), 0x5A, 0x60);
     E.gfxDrawPic(E.uiSprite(SPR_SHIPS + 1), 0x52, 0x79);
     E.gfxDrawPic(E.uiSprite(SPR_SHIPS + 2), 0x41, 0x96);
@@ -114,7 +112,7 @@ fn shipScreen(f: i32) void { // root 0x2A30
 /// Draws the buy box for one ship type: count, cost, available talents and the +/- arrows.
 fn buyBox(t: i32) void { // root 0x2850
     E.dsW8(M_BUY + ds.MENU_COUNT, BUY_DRAWN); // draw OK / Cancel only
-    E.menuDraw(M_BUY, E.MENU_BEVEL);
+    E.menuDraw(M_BUY, .bevel);
     E.dsW8(M_BUY + ds.MENU_COUNT, BUY_ITEMS); // ... but the arrows are items too
     E.gfxDrawPic(E.uiSprite(SPR_UP), 0x5A, 0x51);
     E.gfxDrawPic(E.uiSprite(SPR_DOWN), 0x5A, 0x5B);
@@ -128,11 +126,11 @@ fn buyBox(t: i32) void { // root 0x2850
 var s_released = true; // DS:0x12D2
 
 /// Reads the buy box: OK, Cancel, or the arrows (repeating while the button is held).
-fn buyInput(m: u32) i32 { // root 0x28FE
+fn buyInput(m: u32) BuyItem { // root 0x28FE
     while (true) {
         var b: i32 = 0;
         const k = E.uiFrame(&b);
-        if (E.intro_vars.g_quit) return E.MENU_CANCEL;
+        if (E.intro_vars.g_quit) return .esc;
         if (b == 0) s_released = true;
         if (!s_released and E.timerElapsed(BUY_TIMER) < REPEAT_TICKS) continue;
         var mx: i32 = 0;
@@ -146,7 +144,7 @@ fn buyInput(m: u32) i32 { // root 0x28FE
             r = E.menuHotkey(m, k);
         } else continue;
         E.timerMark(BUY_TIMER);
-        if (r != E.MENU_NONE) return r;
+        if (r != E.MENU_NONE) return @enumFromInt(r);
     }
 }
 
@@ -170,24 +168,24 @@ fn buyShips(f: i32, t: i32, start: u32) void { // root 0x26CE
         numLeft(money, MONEY_X, MONEY_Y);
         const du: u16 = @truncate(@as(u32, @bitCast(d)));
         switch (buyInput(M_BUY)) {
-            BUY_OK => {
+            .ok => {
                 s_bought[ti] +%= du;
                 E.dsW16(ds.FLT(f, ds.FL_SHIPS + 2 * @as(u32, @intCast(t))), ships(f, t) +% du);
                 E.dsW16(ds.TALENTS, @truncate(money));
                 done = true;
             },
-            BUY_MORE => if (cnt < MAX_SHIPS and cost <= money) {
+            .more => if (cnt < MAX_SHIPS and cost <= money) {
                 cnt += 1;
                 d += 1;
                 money -= cost;
             },
-            BUY_LESS => if (cnt > start) { // not below what the fleet had
+            .less => if (cnt > start) { // not below what the fleet had
                 cnt -= 1;
                 d -= 1;
                 money += cost;
             },
-            BUY_CANCEL, E.MENU_CANCEL => done = true,
-            else => {},
+            .cancel, .esc => done = true,
+            _ => {},
         }
     }
     E.gfxCopyBg(BUY_X0, BUY_Y0, BUY_X1, BUY_Y1);
@@ -247,12 +245,12 @@ pub fn buildFleet(p: i32) void { // root 0x2456
     const total = allShips(slot);
     if (here == ds.NONE) {
         if (total != 0) { // a new fleet is launched
-            E.dsW8(ds.FLT(slot, ds.FL_STATUS), ds.US_FORMING);
+            E.setFleetStatus(slot, .forming);
             E.dsW8(ds.FLT(slot, ds.FL_LEGION), ds.NONE);
             E.dsW8(ds.FLT(slot, ds.FL_HOME), @intCast(p));
             E.dsW8(ds.FLT(slot, ds.FL_SEA), @intCast(sea));
         }
-    } else if (old < total) E.dsW8(ds.FLT(slot, ds.FL_STATUS), ds.US_FORMING); // forming again
+    } else if (old < total) E.setFleetStatus(slot, .forming); // forming again
 }
 
 // ---- fleet lists ----
@@ -269,7 +267,7 @@ fn localFleets(sea: i32) i32 { // root 0x2D5E
         if (E.dsU8(ds.FLT(f, ds.FL_SEA)) != sea) continue;
         s_local[n] = @intCast(f);
         n += 1;
-        if (E.dsU8(ds.FLT(f, ds.FL_STATUS)) == 0) s_ready += 1;
+        if (E.fleetStatus(f) == .ready) s_ready += 1;
     }
     return @intCast(n);
 }
@@ -283,7 +281,7 @@ fn fleetRow(f: i32, y: i32) void { // root 0x2E94
     numRight(E.dsU16(ds.FLT(f, ds.FL_GALLEONS)), COLUMN_GAL, y);
     const i = E.dsU8(ds.FLT(f, ds.FL_LEGION));
     E.textDrawCentered(if (i == ds.NONE) E.dsStr(ds.STR_NONE) else E.roman(E.dsU8(ds.LEG(i, ds.LG_NUMBER))), COLUMN_LEGION, y);
-    E.textDrawCentered(E.dsStr(E.dsU16(ds.UNIT_STATUS_NAMES + 2 * @as(u32, E.dsU8(ds.FLT(f, ds.FL_STATUS))))), COLUMN_STATUS, y);
+    E.textDrawCentered(E.dsStr(E.dsU16(ds.UNIT_STATUS_NAMES + 2 * @as(u32, @intFromEnum(E.fleetStatus(f))))), COLUMN_STATUS, y);
 }
 
 /// Shows the list of Roman fleets in a sea at the top of the map.
@@ -298,7 +296,7 @@ fn localList(sea: i32, title: u32) void { // root 0x2DB0
         const y1 = (n + 1) * lh + y + 7;
         E.dsW16(M_SELECT + ds.MENU_Y1, @intCast(y1));
         E.gfxSaveRect(E.LIST_BAR_X0, 0, E.LIST_BAR_X1, y1);
-        E.menuDraw(M_SELECT, E.MENU_BEVEL);
+        E.menuDraw(M_SELECT, .bevel);
         G.g_text_color = E.COL_BLACK;
         E.textDraw(E.dsStr(ds.STR_TRIREMES_QUINQUEREMES), HEADER_X, y);
         for (0..@intCast(n)) |k| {
@@ -319,7 +317,7 @@ fn selectFleet(sea: i32) i32 { // root 0x2C6D
     if (n == 0) return ds.NONE;
     n = @min(n, MAX_SHOWN);
     E.dsW8(M_SELECT + ds.MENU_COUNT, @intCast(n));
-    if (n > 1 or E.dsU8(ds.FLT(s_local[0], ds.FL_STATUS)) != 0)
+    if (n > 1 or E.fleetStatus(s_local[0]) != .ready)
         localList(sea, if (s_ready != 0) ds.STR_SELECT_FLEET else 0);
     if (n > 1 and s_ready != 0) {
         E.menuActivate(M_SELECT);
@@ -327,14 +325,14 @@ fn selectFleet(sea: i32) i32 { // root 0x2C6D
             const k = E.menuRun(M_SELECT);
             if (k == E.MENU_CANCEL) {
                 r = ds.NONE;
-            } else if (E.dsU8(ds.FLT(s_local[@intCast(k)], ds.FL_STATUS)) == 0) {
+            } else if (E.fleetStatus(s_local[@intCast(k)]) == .ready) {
                 r = s_local[@intCast(k)];
             } else E.messageBox(E.dsStr(ds.STR_FLEET_HAS_ALREADY_ACTED_THIS)); // already acted
         }
         E.menuDim(M_SELECT);
     } else {
         r = s_local[0];
-        if (E.dsU8(ds.FLT(r, ds.FL_STATUS)) != 0) {
+        if (E.fleetStatus(r) != .ready) {
             E.messageBox(E.dsStr(if (n > 1) ds.STR_ALL_FLEETS_HERE_HAVE_ACTED else ds.STR_FLEET_HAS_ALREADY_ACTED_THIS));
             r = ds.NONE;
         }
@@ -389,7 +387,7 @@ fn armiesAtSea(f: i32, q: i32) bool { // root 0x4AFA
     while (e < ds.N_LAND_ENEMIES) : (e += 1) {
         if (E.dsU16(ds.ENM(e, ds.EN_ACTIVE)) == 0 or E.dsU8(ds.ENM(e, ds.EN_LOCATION)) != q) continue;
         E.battleMessage(e, q, 0, fleetName(f));
-        if (E.battleNaval(f, ds.ARMY_AT_SEA, e) & E.NB_ENEMY_GONE == 0) return false;
+        if (!E.battleNaval(f, ds.ARMY_AT_SEA, e).enemy_gone) return false;
     }
     return true;
 }
@@ -399,7 +397,7 @@ fn fleetsAtSea(f: i32, q: i32) bool { // ovl5 0xB110
     var e: i32 = ds.FIRST_ENEMY_FLEET;
     while (e < ds.N_FLEETS) : (e += 1) {
         if (E.dsU8(ds.FLT(e, ds.FL_SEA)) != q or !exists(e)) continue;
-        if (E.battleNaval(f, e, -1) & E.NB_ENEMY_GONE == 0) return false;
+        if (!E.battleNaval(f, e, -1).enemy_gone) return false;
     }
     return true;
 }
@@ -416,7 +414,7 @@ fn moveFleet(f: i32) void { // root 0x2B3E
     var done = false;
     while (!done and !E.intro_vars.g_quit) {
         E.uiWaitRelease();
-        if (E.uiGetInput() == E.IN_KEY) {
+        if (E.uiGetInput() == .key) {
             if (E.ui_vars.g_key == E.KEY_ESC) done = true;
             continue;
         }
@@ -428,7 +426,7 @@ fn moveFleet(f: i32) void { // root 0x2B3E
         if (q < ds.FIRST_SEA or q == ds.NONE) continue;
         for (nb) |n| {
             if (n != q) continue;
-            E.dsW8(ds.FLT(f, ds.FL_STATUS), ds.US_MOVED);
+            E.setFleetStatus(f, .moved);
             if (armiesAtSea(f, q) and fleetsAtSea(f, q)) {
                 E.dsW8(ds.FLT(f, ds.FL_SEA), @intCast(q));
                 const i = E.dsU8(ds.FLT(f, ds.FL_LEGION));

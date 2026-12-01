@@ -113,6 +113,52 @@ pub fn dsS16(off: u32) i16 {
     return @bitCast(dsU16(off));
 }
 
+// ---- typed fields of the game's records ----
+
+pub fn provStatus(p: i32) ds.ProvinceStatus {
+    return @enumFromInt(dsU8(ds.PROV(p, ds.PV_STATUS)));
+}
+pub fn setProvStatus(p: i32, v: ds.ProvinceStatus) void {
+    dsW8(ds.PROV(p, ds.PV_STATUS), @intFromEnum(v));
+}
+pub fn provTribute(p: i32) ds.Tribute {
+    return @enumFromInt(dsU8(ds.PROV(p, ds.PV_TRIBUTE)));
+}
+pub fn setProvTribute(p: i32, v: ds.Tribute) void {
+    dsW8(ds.PROV(p, ds.PV_TRIBUTE), @intFromEnum(v));
+}
+pub fn legionType(i: i32) ds.LegionType {
+    return @enumFromInt(dsU8(ds.LEG(i, ds.LG_TYPE)));
+}
+pub fn setLegionType(i: i32, v: ds.LegionType) void {
+    dsW8(ds.LEG(i, ds.LG_TYPE), @intFromEnum(v));
+}
+pub fn legionStatus(i: i32) ds.UnitStatus {
+    return @enumFromInt(dsU8(ds.LEG(i, ds.LG_STATUS)));
+}
+pub fn setLegionStatus(i: i32, v: ds.UnitStatus) void {
+    dsW8(ds.LEG(i, ds.LG_STATUS), @intFromEnum(v));
+}
+pub fn fleetStatus(f: i32) ds.UnitStatus {
+    return @enumFromInt(dsU8(ds.FLT(f, ds.FL_STATUS)));
+}
+pub fn setFleetStatus(f: i32, v: ds.UnitStatus) void {
+    dsW8(ds.FLT(f, ds.FL_STATUS), @intFromEnum(v));
+}
+pub fn enemyType(e: i32) ds.EnemyType {
+    return @enumFromInt(dsU8(ds.ENM(e, ds.EN_TYPE)));
+}
+pub fn setEnemyType(e: i32, v: ds.EnemyType) void {
+    dsW8(ds.ENM(e, ds.EN_TYPE), @intFromEnum(v));
+}
+/// The difficulty level chosen for one of the games.
+pub fn difficulty(g: ds.Game) u8 {
+    return dsU8(ds.DIFFICULTY + @as(u32, @intFromEnum(g)));
+}
+pub fn setDifficulty(g: ds.Game, level: u8) void {
+    dsW8(ds.DIFFICULTY + @as(u32, @intFromEnum(g)), level);
+}
+
 // ---- save games: serialisation table SAVE_TABLE {u16 address, u16 size}, size 0 ends ----
 
 /// Size of a save game: the sum of the save block sizes.

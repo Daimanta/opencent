@@ -42,10 +42,8 @@ pub const KEY_ESC = 0x1B;
 pub const MENU_CANCEL = 0xFF; // menuRun result for Esc
 pub const MENU_NONE = 0x100; // menuHit / menuHotkey: no item
 
-// uiGetInput results
-pub const IN_KEY = 0; // a key, in g_key
-pub const IN_LEFT = 1;
-pub const IN_RIGHT = 2;
+/// What uiGetInput waited for.
+pub const Input = enum { key, left, right }; // a key (in g_key), a left or right click
 
 // palette indices with a fixed role in the MCGA palette
 pub const COL_BLACK = 0;
@@ -64,18 +62,25 @@ pub const LIST_BAR_X0 = 2;
 pub const LIST_BAR_X1 = 0x13D;
 pub const LIST_TEXT_Y = 5; // title / header line
 
-pub const MENU_PLAIN = 0; // menuDraw styles: items only, sprite panel, bevel box
-pub const MENU_PANEL = 1;
-pub const MENU_BEVEL = 2;
+/// menuDraw styles: items only, sprite panel, bevel box.
+pub const MenuStyle = enum { plain, panel, bevel };
 
-pub const NB_ROME_SUNK = 1; // naval battle results (bits)
-pub const NB_ENEMY_GONE = 2;
-pub const NB_RETREAT = 4; // both still have ships: ours retreats
+/// The outcome of a naval battle.
+pub const NavalResult = packed struct(u8) {
+    rome_sunk: bool = false,
+    enemy_gone: bool = false,
+    retreat: bool = false, // both still have ships: ours retreats
+    _: u5 = 0,
+};
 
-pub const DIR_RIGHT = 1; // platDirs() bits, held direction keys
-pub const DIR_LEFT = 2;
-pub const DIR_DOWN = 4;
-pub const DIR_UP = 8;
+/// The direction keys held down (platDirs), bit for bit DS:0xA2.
+pub const Dirs = packed struct(u8) {
+    right: bool = false,
+    left: bool = false,
+    down: bool = false,
+    up: bool = false,
+    _: u4 = 0,
+};
 
 // ---- data (data.zig) ----
 pub const dataInit = data.dataInit;
@@ -88,6 +93,20 @@ pub const dsPtr = data.dsPtr;
 pub const dsMut = data.dsMut;
 pub const dsW8 = data.dsW8;
 pub const dsW16 = data.dsW16;
+pub const provStatus = data.provStatus;
+pub const setProvStatus = data.setProvStatus;
+pub const provTribute = data.provTribute;
+pub const setProvTribute = data.setProvTribute;
+pub const legionType = data.legionType;
+pub const setLegionType = data.setLegionType;
+pub const legionStatus = data.legionStatus;
+pub const setLegionStatus = data.setLegionStatus;
+pub const fleetStatus = data.fleetStatus;
+pub const setFleetStatus = data.setFleetStatus;
+pub const enemyType = data.enemyType;
+pub const setEnemyType = data.setEnemyType;
+pub const difficulty = data.difficulty;
+pub const setDifficulty = data.setDifficulty;
 pub const gameLoadFile = data.gameLoadFile;
 pub const gameLoadBuffer = data.gameLoadBuffer;
 pub const gameSaveFile = data.gameSaveFile;
@@ -160,6 +179,7 @@ pub const menuHit = ui.menuHit;
 pub const menuHotkey = ui.menuHotkey;
 pub const menuDraw = ui.menuDraw;
 pub const menuRun = ui.menuRun;
+pub const menuSelect = ui.menuSelect;
 pub const menuHilite = ui.menuHilite;
 pub const menuActivate = ui.menuActivate;
 pub const menuDim = ui.menuDim;

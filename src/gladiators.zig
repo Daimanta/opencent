@@ -188,7 +188,7 @@ fn pick(list: *[N_OFFERS]u8) i32 { // 0xB50A
     var g: i32 = -1;
     while (g < 0) {
         if (!clicked) {
-            if (E.uiGetInput() == E.IN_KEY and E.ui_vars.g_key == E.KEY_ESC) return NO_GLADIATOR;
+            if (E.uiGetInput() == .key and E.ui_vars.g_key == E.KEY_ESC) return NO_GLADIATOR;
             clicked = true;
         }
         var mx: i32 = 0;
@@ -221,7 +221,7 @@ fn pick(list: *[N_OFFERS]u8) i32 { // 0xB50A
         _ = E.join(buf, &.{ E.dsStr(E.dsU16(names + 2 * i)), tail.buf[0..tail.len] });
         E.dsW16(TRAIN_ITEMS + ds.MITEM_SIZE * i, @intCast(SCRATCH + ITEM_TEXT_SIZE * i));
     }
-    E.menuDraw(M_TRAIN, E.MENU_PANEL);
+    E.menuDraw(M_TRAIN, .panel);
     while (true) {
         const r = E.menuRun(M_TRAIN);
         if (r == E.MENU_CANCEL) return NO_GLADIATOR;
@@ -394,7 +394,7 @@ fn foeAi(foe: i32) void { // 0xBC7C
         O.move = if (style == STYLE_CAT) 4 else 9;
         return;
     }
-    const acc: u8 = E.dsU8(AI_ACC) +% O.level +% E.dsU8(ds.DIFFICULTY + ds.DIFF_GLADIATORS) +% 5;
+    const acc: u8 = E.dsU8(AI_ACC) +% O.level +% E.difficulty(.gladiators) +% 5;
     E.dsW8(AI_ACC, acc);
     if (acc < AI_THRESHOLD) return;
     E.dsW8(AI_ACC, 0);
@@ -441,19 +441,19 @@ fn playerInput() void { // 0xB932: direction bits DS:0xA2
         return;
     }
     switch (E.platDirs()) {
-        E.DIR_RIGHT => if (P.x < X_MAX) {
+        E.Dirs{ .right = true } => if (P.x < X_MAX) {
             P.move = 2; // right: back off
         },
-        E.DIR_LEFT => if (P.x > X_MIN) {
+        E.Dirs{ .left = true } => if (P.x > X_MIN) {
             P.move = 1; // left: advance
         },
-        E.DIR_DOWN => P.move = 5,
-        E.DIR_DOWN | E.DIR_LEFT => P.move = 4,
-        E.DIR_UP => if (P.move == MV_STAND) {
+        E.Dirs{ .down = true } => P.move = 5,
+        E.Dirs{ .down = true, .left = true } => P.move = 4,
+        E.Dirs{ .up = true } => if (P.move == MV_STAND) {
             P.move = 7;
             if (E.rng(2) != 0) P.move = 6;
         },
-        E.DIR_UP | E.DIR_LEFT => P.move = 3,
+        E.Dirs{ .up = true, .left = true } => P.move = 3,
         else => P.move = 0,
     }
 }
@@ -638,9 +638,9 @@ fn verdict(me: i32, foe: i32) void { // 0xBE1A
                 if (inDsRect(mx, my, THUMB_DOWN_RECT)) down = true;
             }
             const d = E.platDirs();
-            if (d == E.DIR_UP) {
+            if (d == E.Dirs{ .up = true }) {
                 up = true;
-            } else if (d == E.DIR_DOWN) down = true;
+            } else if (d == E.Dirs{ .down = true }) down = true;
         }
         E.uiWaitRelease();
         var pleased: bool = undefined;

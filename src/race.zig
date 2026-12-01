@@ -52,22 +52,26 @@ const CF_MAX_SPEED = 0x09; // u8
 const CF_SPEED = 0x0A; // u8 speed setting
 const CF_VELOCITY = 0x0B; // u8 actual speed (lower in turns)
 const CF_SKID = 0x0C; // u8 0..15
-const CF_LAST_CMD = 0x0D; // u8
-const CF_CMD = 0x0E; // u8 RC_x
+const CF_LAST_CMD = 0x0D; // u8 Command
+const CF_CMD = 0x0E; // u8 Command
 const CF_STRENGTH = 0x0F; // u8 the chariot ("C" bar)
 const CF_HORSES = 0x10; // u8 the horses ("H" bar)
 const CF_WRECK = 0x11; // u8 wreck timer
-// commands
-const RC_NONE = 0;
-const RC_WHIP = 1;
-const RC_LEAN_LEFT = 2;
-const RC_LEAN_RIGHT = 3;
-const RC_WRECKED = 5;
-const RC_OUT = 7;
-const RC_SLOW = 8;
-const RC_LEFT = 9;
-const RC_RIGHT = 10;
-const RC_CRASH = 11;
+/// A chariot's command (CF_CMD, CF_LAST_CMD, DODGE_DIR). none, whip and the leans are also
+/// the driver's poses.
+const Command = enum(u8) {
+    none = 0,
+    whip = 1,
+    lean_left = 2,
+    lean_right = 3,
+    wrecked = 5,
+    out = 7,
+    slow = 8,
+    left = 9,
+    right = 10,
+    crash = 11,
+    _,
+};
 // DGROUP tables and variables (ovl4)
 const NODE_VIS = 0x83A4; // u16 visibility per node
 const TREE_NODES = 0x83BC; // u16 per chariot: node frame table
@@ -105,7 +109,7 @@ const MOUSE_CENTRE_Y = 0x8A9C;
 const MOUSE_MOVED = 0x8A9E;
 const LANE_SLOWDOWN = 0x8AA0; // u8 by lane
 const AI_SKILL = 0x8BA6; // u8 0x4B..0x5F
-const DODGE_DIR = 0x8BA8; // u8 per chariot
+const DODGE_DIR = 0x8BA8; // u8 Command per chariot: held while DODGE_TIMER runs
 const DODGE_TIMER = 0x8BAC; // u8 per chariot
 const SPECK_MASKS = 0x8BB8; // u16 bottom clip masks
 const EPILOGUE = 0x8CCE; // string pointer: "The known world lies at your feet..."
@@ -141,6 +145,10 @@ const M_CHARIOT = 0x88E6; // menus: choose a chariot, prepare, bet, skulduggery
 const M_PREPARE = 0x88F8;
 const M_BET = 0x890A;
 const M_SKULDUGGERY = 0x891C;
+/// The items of M_SKULDUGGERY (then Done).
+const Skulduggery = enum(u8) { bribe, herbs, vestals, _ };
+/// The items of M_PREPARE (then Cancel race).
+const Prepare = enum(u8) { race, skulduggery, bet, _ };
 const BRIBE_COST = 10; // talents
 const HERBS_COST = 0x1E;
 const VESTALS_COST = 0x32;
@@ -210,6 +218,21 @@ fn U16(a: u32) i32 {
 }
 fn W8(a: u32, v: i64) void {
     E.dsW8(a, @truncate(@as(u64, @bitCast(v))));
+}
+fn cmdOf(i: i32) Command {
+    return @enumFromInt(E.dsU8(CH(i, CF_CMD)));
+}
+fn lastCmdOf(i: i32) Command {
+    return @enumFromInt(E.dsU8(CH(i, CF_LAST_CMD)));
+}
+fn setCmd(i: i32, c: Command) void {
+    E.dsW8(CH(i, CF_CMD), @intFromEnum(c));
+}
+fn setLastCmd(i: i32, c: Command) void {
+    E.dsW8(CH(i, CF_LAST_CMD), @intFromEnum(c));
+}
+fn setDodge(ui: u32, c: Command) void {
+    E.dsW8(DODGE_DIR + ui, @intFromEnum(c));
 }
 fn W16(a: u32, v: i64) void {
     E.dsW16(a, @truncate(@as(u64, @bitCast(v))));
@@ -359,12 +382,12 @@ fn setType(i: i32, t: u32) void { // 0xBBDD
     W16(r2 + N_VIS, 0);
 }
 
-/// Sets the driver's pose for a command (whip, lean, ...).
-fn pose(i: i32, p: i32) void { // 0xBA58: driver pose child of R1
-    const last = U8(CH(i, CF_LAST_CMD));
-    if (last == p or last == RC_CRASH) return;
+/// Sets the driver's pose: none, whip, lean_left or lean_right.
+fn pose(i: i32, p: Command) void { // 0xBA58: driver pose child of R1
+    const last = lastCmdOf(i);
+    if (last == p or last == .crash) return;
     const first: u32 = @intCast(U16(nx(obj(i)) + N_CHILD));
-    if (last >= 4 and last <= 7) return;
+    if (@intFromEnum(last) >= 4 and @intFromEnum(last) <= 7) return; // wrecked, out (and the unused 4, 6)
     var cn = first;
     for (0..4) |_| {
         W16(cn + N_VIS, 0);
@@ -372,7 +395,7 @@ fn pose(i: i32, p: i32) void { // 0xBA58: driver pose child of R1
     }
     cn = first;
     var k: i32 = 0;
-    while (k < p) : (k += 1) {
+    while (k < @intFromEnum(p)) : (k += 1) {
         if (nx(cn) != 0) cn = nx(cn);
     }
     W16(cn + N_VIS, ds.FLAG_ON);
@@ -431,7 +454,7 @@ fn hurtChariot(i: i32, n: i32) void { // 0xD56E
         W8(CH(i, CF_STRENGTH), U8(CH(i, CF_STRENGTH)) - n);
     } else W8(CH(i, CF_STRENGTH), 0);
     if (i == PLAYER) W16(HUD_CHARIOT, ds.FLAG_ON);
-    if (S8(CH(i, CF_STRENGTH)) <= 0 and U8(CH(i, CF_LAST_CMD)) != RC_CRASH) W8(CH(i, CF_CMD), RC_CRASH);
+    if (S8(CH(i, CF_STRENGTH)) <= 0 and lastCmdOf(i) != .crash) setCmd(i, .crash);
 }
 
 /// Tires a chariot's horses by n.
@@ -541,8 +564,8 @@ fn wrecked(i: i32) void { // 0xB6FB
     W16(r2 + N_VIS, 0);
     W16(nx(r2) + N_VIS, ds.FLAG_ON);
     if (U16(CRASH_SEEN) == 0) {
-        W8(CH(i, CF_CMD), RC_OUT);
-        W8(CH(i, CF_LAST_CMD), RC_OUT);
+        setCmd(i, .out);
+        setLastCmd(i, .out);
         W16(CH(i, CF_ACTIVE), 0);
     }
     W8(CH(i, CF_WRECK), U8(CH(i, CF_WRECK)) + 1);
@@ -551,7 +574,7 @@ fn wrecked(i: i32) void { // 0xB6FB
             _ = slower(i);
         } else _ = faster(i, E.rng(10) + 10);
         if (E.rng(2) == 0) {
-            W8(CH(i, CF_CMD), RC_LEFT);
+            setCmd(i, .left);
             return;
         }
     } else if (i == PLAYER) {
@@ -563,16 +586,16 @@ fn wrecked(i: i32) void { // 0xB6FB
         }
         if ((U8(CH(i, CF_WRECK)) > 0x30 and U8(CH(i, CF_MAX_SPEED)) < U8(CH(i, CF_SPEED))) or U8(CH(i, CF_SPEED)) > 0x46) _ = slower(i);
     } else if (@divTrunc(U8(CH(i, CF_MAX_SPEED)), 3) < U8(CH(i, CF_SPEED))) _ = slower(i);
-    W8(CH(i, CF_CMD), RC_RIGHT);
+    setCmd(i, .right);
 }
 
 /// Carries out a chariot's command for this frame (steer, whip, slow, lean).
 fn command(i: i32, oldy: i32) void { // 0xB490
-    var cmd = U8(CH(i, CF_CMD));
-    if (cmd == RC_NONE or cmd == RC_LEFT or cmd == RC_RIGHT) {
-        if (cmd == RC_RIGHT) {
+    var cmd = cmdOf(i);
+    if (cmd == .none or cmd == .left or cmd == .right) {
+        if (cmd == .right) {
             if (!goRight(i) and U8(NB(1)) != 0) bumpSlot(i, 1);
-        } else if (cmd == RC_LEFT) {
+        } else if (cmd == .left) {
             if (!goLeft(i) and U8(NB(2)) != 0) bumpSlot(i, 2);
         }
         if (S16(SY(i)) > oldy and U8(NB(5)) != 0) {
@@ -583,7 +606,7 @@ fn command(i: i32, oldy: i32) void { // 0xB490
             W16(SY(i), oldy);
             bumpSlot(U8(NB(4)) & 15, 5);
         }
-    } else if (cmd == RC_SLOW) {
+    } else if (cmd == .slow) {
         if (!slower(i)) bumpSlot(i, 5);
     }
     const r1 = nx(obj(i));
@@ -594,40 +617,40 @@ fn command(i: i32, oldy: i32) void { // 0xB490
             W8(CH(i, CF_SPEED), U8(CH(i, CF_MAX_SPEED)));
             if (i == PLAYER) W16(HUD_SPEED, ds.FLAG_ON);
         }
-        cmd = U8(CH(i, CF_CMD));
+        cmd = cmdOf(i);
         switch (cmd) {
-            RC_NONE, RC_SLOW, RC_LEFT, RC_RIGHT => pose(i, 0),
-            RC_LEAN_LEFT => if (U8(NB(3)) != 0) {
+            .none, .slow, .left, .right => pose(i, .none),
+            .lean_left => if (U8(NB(3)) != 0) {
                 lean(i, 3);
-                pose(i, 2);
-            } else W8(CH(i, CF_CMD), RC_WHIP),
-            RC_LEAN_RIGHT => if (U8(NB(0)) != 0) {
+                pose(i, .lean_left);
+            } else setCmd(i, .whip),
+            .lean_right => if (U8(NB(0)) != 0) {
                 lean(i, 0);
-                pose(i, 3);
-            } else W8(CH(i, CF_CMD), RC_WHIP),
-            RC_CRASH => {
+                pose(i, .lean_right);
+            } else setCmd(i, .whip),
+            .crash => {
                 W16(r1 + N_VIS, 0);
                 W16(r2 + N_VIS, ds.FLAG_ON);
             },
             else => {},
         }
-        if (U8(CH(i, CF_CMD)) == RC_WHIP and U8(NB(4)) == 0) { // the whip
+        if (cmdOf(i) == .whip and U8(NB(4)) == 0) { // the whip
             if (U8(CH(i, CF_HORSES)) != 0) {
                 _ = faster(i, E.rng(10) + 10);
                 W8(CH(i, CF_HORSES), U8(CH(i, CF_HORSES)) - 1);
                 if (i == PLAYER) W16(HUD_HORSES, ds.FLAG_ON);
             } else _ = faster(i, E.rng(10));
-            pose(i, 1);
+            pose(i, .whip);
             W16(WHIPT(i), U16(FRAME));
         }
-        W8(CH(i, CF_LAST_CMD), U8(CH(i, CF_CMD)));
-        W8(CH(i, CF_CMD), RC_NONE);
-        if (U8(CH(i, CF_LAST_CMD)) == RC_CRASH) {
-            W8(CH(i, CF_CMD), RC_WRECKED);
-        } else if (U8(CH(i, CF_LAST_CMD)) == RC_WRECKED) {
+        setLastCmd(i, cmdOf(i));
+        setCmd(i, .none);
+        if (lastCmdOf(i) == .crash) {
+            setCmd(i, .wrecked);
+        } else if (lastCmdOf(i) == .wrecked) {
             W16(r2 + N_VIS, 0);
             W16(nx(r2) + N_VIS, ds.FLAG_ON);
-            W8(CH(i, CF_CMD), RC_WRECKED);
+            setCmd(i, .wrecked);
         }
     }
     objDraw(obj(i), S16(LAT(i)), S16(SY(i)));
@@ -672,8 +695,8 @@ fn moveAndDraw() void { // 0xB1C0
                 }
             }
         }
-        if (U8(CH(i, CF_LAPS)) == 3 and U8(CH(i, CF_LAST_CMD)) != RC_OUT) {
-            W8(CH(i, CF_LAST_CMD), RC_OUT);
+        if (U8(CH(i, CF_LAPS)) == 3 and lastCmdOf(i) != .out) {
+            setLastCmd(i, .out);
             W16(FIN(i), U16(FRAME));
         }
         const oldy = S16(SY(i));
@@ -681,13 +704,13 @@ fn moveAndDraw() void { // 0xB1C0
         W16(CRASH_SEEN, if (vis) 0xFFFF else 0);
         if (i != PLAYER) {
             W16(AI_VISIBLE, U16(AI_VISIBLE) | @as(i32, if (vis) 0xFFFF else 0));
-            if (!vis and U8(CH(PLAYER, CF_LAST_CMD)) == RC_WRECKED) {
-                W8(CH(i, CF_CMD), RC_OUT);
-                W8(CH(i, CF_LAST_CMD), RC_OUT);
+            if (!vis and lastCmdOf(PLAYER) == .wrecked) {
+                setCmd(i, .out);
+                setLastCmd(i, .out);
                 W16(CH(i, CF_ACTIVE), 0);
             }
         }
-        if (U8(CH(i, CF_LAST_CMD)) == RC_WRECKED) wrecked(i);
+        if (lastCmdOf(i) == .wrecked) wrecked(i);
         if (active(i)) command(i, oldy);
     }
     E.gfxSetClip(0, 0, E.SCR_W - 1, E.SCR_H - 1);
@@ -703,10 +726,10 @@ fn moveAndDraw() void { // 0xB1C0
         const p: usize = @intCast(@rem(U16(POS(i)), TRACK_LEN));
         if (s_track[p][0] != -1) E.gfxPutPixel(s_track[p][0], s_track[p][1]);
     }
-    const last = U8(CH(PLAYER, CF_LAST_CMD));
-    if (!active(PLAYER) or last == RC_OUT) {
+    const last = lastCmdOf(PLAYER);
+    if (!active(PLAYER) or last == .out) {
         W16(OVER, ds.FLAG_ON);
-    } else if (racing == 1 and last != RC_WRECKED and last != RC_CRASH) {
+    } else if (racing == 1 and last != .wrecked and last != .crash) {
         W16(OVER, ds.FLAG_ON);
         W16(FIN(PLAYER), U16(FRAME) + 1);
     }
@@ -730,7 +753,7 @@ fn laneOf(i: i32) i32 {
 fn turns() void { // 0xD1AA
     var i: i32 = 0;
     while (i < N_CHARIOTS) : (i += 1) {
-        if (!active(i) or U8(CH(i, CF_LAST_CMD)) == RC_CRASH or U8(CH(i, CF_CMD)) == RC_CRASH) continue;
+        if (!active(i) or lastCmdOf(i) == .crash or cmdOf(i) == .crash) continue;
         const pos = U16(POS(i));
         const before = beforeTurn(pos);
         const in = inTurn(pos);
@@ -759,14 +782,14 @@ fn turns() void { // 0xD1AA
         W8(CH(i, CF_SKID), cs);
         if (over < 0) {
             t = @as(u8, @truncate(@as(u32, @bitCast(-over))));
-            if (in and E.rng(15) < @as(i8, @bitCast(@as(u8, @intCast(t))))) W8(CH(i, CF_CMD), RC_CRASH); // too fast in the turn: crash
+            if (in and E.rng(15) < @as(i8, @bitCast(@as(u8, @intCast(t))))) setCmd(i, .crash); // too fast in the turn: crash
         }
         const ts: i32 = @as(i8, @bitCast(@as(u8, @intCast(t))));
         if (in and ts > 8) {
             neighbours(i);
             const a = U8(NB(1));
             const b = U8(NB(1) + 1);
-            if (U8(CH(i, CF_LAST_CMD)) != RC_WRECKED) {
+            if (lastCmdOf(i) != .wrecked) {
                 var o: i32 = -1;
                 if (a & 0x20 != 0) {
                     o = a & 15;
@@ -786,11 +809,11 @@ fn turns() void { // 0xD1AA
 fn dodgeRight(i: i32) bool { // 0xDDED
     const ui: u32 = @intCast(i);
     if (U8(NB(1)) & 15 == 3) {
-        W8(CH(i, CF_CMD), RC_RIGHT);
-        W8(DODGE_DIR + ui, RC_RIGHT);
+        setCmd(i, .right);
+        setDodge(ui, .right);
     } else if (U8(NB(0)) & 15 == 3) {
-        W8(CH(i, CF_CMD), RC_LEAN_RIGHT);
-        W8(DODGE_DIR + ui, 0);
+        setCmd(i, .lean_right);
+        setDodge(ui, .none);
     } else return false;
     W8(DODGE_TIMER + ui, 0x19);
     return true;
@@ -800,21 +823,21 @@ fn dodgeRight(i: i32) bool { // 0xDDED
 fn dodgeLeft(i: i32) bool { // 0xDE40
     const ui: u32 = @intCast(i);
     if (U8(NB(2)) & 15 == 3) {
-        W8(CH(i, CF_CMD), RC_LEFT);
-        W8(DODGE_DIR + ui, RC_LEFT);
+        setCmd(i, .left);
+        setDodge(ui, .left);
     } else if (U8(NB(3)) & 15 == 3) {
-        W8(CH(i, CF_CMD), RC_LEAN_LEFT);
-        W8(DODGE_DIR + ui, 0);
+        setCmd(i, .lean_left);
+        setDodge(ui, .none);
     } else return false;
     W8(DODGE_TIMER + ui, 0x19);
     return true;
 }
 
 /// Gives an AI chariot a steering command, optionally held for a while.
-fn steer(i: i32, cmd: i32, hold: bool) void {
+fn steer(i: i32, cmd: Command, hold: bool) void {
     const ui: u32 = @intCast(i);
-    W8(CH(i, CF_CMD), cmd);
-    W8(DODGE_DIR + ui, cmd);
+    setCmd(i, cmd);
+    setDodge(ui, cmd);
     if (hold) W8(DODGE_TIMER + ui, 0x19);
 }
 
@@ -831,16 +854,16 @@ fn ai() void { // 0xDAEA
     i = 0;
     while (i < PLAYER) : (i += 1) {
         const ui: u32 = @intCast(i);
-        const last = U8(CH(i, CF_LAST_CMD));
-        if (!active(i) or last == RC_CRASH or last == RC_WRECKED) continue;
+        const last = lastCmdOf(i);
+        if (!active(i) or last == .crash or last == .wrecked) continue;
         const pos = U16(POS(i));
         const before = beforeTurn(pos);
         const in = inTurn(pos);
         var behind = false;
         if (raced(i) < lead) {
             behind = true;
-            if (U8(CH(PLAYER, CF_LAST_CMD)) == RC_WRECKED) {
-                W8(CH(i, CF_CMD), RC_SLOW);
+            if (lastCmdOf(PLAYER) == .wrecked) {
+                setCmd(i, .slow);
                 continue;
             }
         }
@@ -851,33 +874,33 @@ fn ai() void { // 0xDAEA
         if (!before and !in) {
             if (U8(DODGE_TIMER + ui) != 0) {
                 W8(DODGE_TIMER + ui, U8(DODGE_TIMER + ui) - 1);
-                if (U8(DODGE_TIMER + ui) == 0) W8(DODGE_DIR + ui, 0);
-                W8(CH(i, CF_CMD), U8(DODGE_DIR + ui));
+                if (U8(DODGE_TIMER + ui) == 0) setDodge(ui, .none);
+                setCmd(i, @enumFromInt(E.dsU8(DODGE_DIR + ui)));
                 continue;
             }
             if (dodgeRight(i) or dodgeLeft(i)) continue;
             if (U8(NB(4)) != 0) {
-                steer(i, if (lane8 < 7) RC_RIGHT else RC_LEFT, true);
+                steer(i, if (lane8 < 7) .right else .left, true);
                 continue;
             }
             if (!behind and @as(u8, @truncate(@as(u32, @intCast(U8(CH(i, CF_MAX_SPEED)) + 10)))) <= U8(CH(i, CF_SPEED))) { // the leader wanders
                 const r = E.rng(10);
-                steer(i, if (r > 6) RC_RIGHT else if (r > 2) RC_LEFT else RC_NONE, true);
+                steer(i, if (r > 6) .right else if (r > 2) .left else .none, true);
                 continue;
             }
             if (lane8 > 10 and E.rng(2) == 0) {
-                steer(i, RC_LEFT, true);
+                steer(i, .left, true);
                 continue;
             }
-            W8(CH(i, CF_CMD), RC_WHIP);
-            W8(DODGE_DIR + ui, 0);
+            setCmd(i, .whip);
+            setDodge(ui, .none);
             continue;
         }
         const r = E.rng(100) - U8(AI_SKILL_OF + ui);
         const a: i32 = @intCast(@abs(r));
         const tgt = AI_TARGET + ui;
         var odds: i32 = 0;
-        switch (E.dsU8(ds.DIFFICULTY + ds.DIFF_RACE)) { // race difficulty
+        switch (E.difficulty(.race)) { // race difficulty
             0 => {
                 if (r < 0) {
                     const st = U8(AI_STYLE + ui);
@@ -907,7 +930,7 @@ fn ai() void { // 0xDAEA
             },
             else => {},
         }
-        if (odds != 0 and E.rng(odds) == 0) W8(CH(i, CF_CMD), RC_LEFT);
+        if (odds != 0 and E.rng(odds) == 0) setCmd(i, .left);
         if (U8(tgt) < U8(CH(i, CF_SPEED))) W8(CH(i, CF_SPEED), U8(tgt));
         if (U8(CH(i, CF_SPEED)) < MIN_SPEED) W8(CH(i, CF_SPEED), MIN_SPEED);
     }
@@ -923,11 +946,11 @@ fn moved(bits: i32) void {
 /// Reads the player's keys and mouse: speed, steering, whip.
 fn input() void {
     const key = E.platPollKey();
-    var cmd: i32 = 0;
+    var cmd: ?Command = null;
     var mx: i32 = 0;
     var my: i32 = 0;
     if (key < 0) E.intro_vars.g_quit = true;
-    if (!active(PLAYER) or U8(CH(PLAYER, CF_LAST_CMD)) == RC_CRASH or U8(CH(PLAYER, CF_CMD)) == RC_CRASH) return;
+    if (!active(PLAYER) or lastCmdOf(PLAYER) == .crash or cmdOf(PLAYER) == .crash) return;
     const b = E.platMouse(&mx, &my);
     W8(MOUSE_MOVED, 0);
     const dx = S16(MOUSE_CENTRE_X) - mx;
@@ -951,30 +974,30 @@ fn input() void {
             moved(8);
         } else if (dy > 0) moved(4);
     }
-    if (b != 0) cmd = if (b & 3 == 3) 1 else if (b & 2 != 0) 3 else 2; // both: whip, right/left: lean
+    if (b != 0) cmd = if (b & 3 == 3) .whip else if (b & 2 != 0) .lean_right else .lean_left; // both: whip, right/left: lean
     if (!outside) {
         W16(MOUSE_CENTRE_X, mx);
         W16(MOUSE_CENTRE_Y, my);
     }
     const d = E.platDirs();
-    if (d != 0) {
-        if (d & E.DIR_UP != 0) {
+    if (d != E.Dirs{}) {
+        if (d.up) {
             moved(4);
-            if (U8(CH(PLAYER, CF_LAST_CMD)) == 0) cmd = if (d & E.DIR_RIGHT != 0) 3 else if (d & E.DIR_LEFT != 0) 2 else 1;
+            if (lastCmdOf(PLAYER) == .none) cmd = if (d.right) .lean_right else if (d.left) .lean_left else .whip;
         } else {
-            if (d & E.DIR_DOWN != 0) moved(8);
-            if (d & E.DIR_LEFT != 0) {
+            if (d.down) moved(8);
+            if (d.left) {
                 moved(2);
-            } else if (d & E.DIR_RIGHT != 0) moved(1);
+            } else if (d.right) moved(1);
         }
     }
     const m = U8(MOUSE_MOVED);
     if (m & 2 != 0) {
-        W8(CH(PLAYER, CF_CMD), RC_LEFT);
+        setCmd(PLAYER, .left);
     } else if (m & 1 != 0) {
-        W8(CH(PLAYER, CF_CMD), RC_RIGHT);
-    } else if (m & 8 != 0) W8(CH(PLAYER, CF_CMD), RC_SLOW);
-    if (cmd != 0) W8(CH(PLAYER, CF_CMD), cmd);
+        setCmd(PLAYER, .right);
+    } else if (m & 8 != 0) setCmd(PLAYER, .slow);
+    if (cmd) |c| setCmd(PLAYER, c);
 }
 
 // ---- HUD (0xD3F2) ----
@@ -989,7 +1012,7 @@ fn bar(col: u16, x0: i32, y0: i32, w: i32, x1: i32, y1: i32) void {
 
 /// Draws the speed bar (S) of the HUD.
 fn hudSpeed() void { // 0xD430 / 0xD483
-    if (U8(CH(PLAYER, CF_LAST_CMD)) == RC_WRECKED) return;
+    if (lastCmdOf(PLAYER) == .wrecked) return;
     bar(2, 0x0E, 0xB7, @max(@divTrunc(0x6E * U8(CH(PLAYER, CF_SPEED)), 0x82), 0), 0x7C, 0xBA);
     const l: i32 = @min(@as(i32, @intCast(@abs(S16(LAT(PLAYER))) >> 4)), 15);
     const x = @divTrunc(@as(i32, @as(u8, @truncate(@as(u32, @intCast((l + 15) * 4))))) * 0x6E, 0x82) + 0x0D; // the safe speed for this lane
@@ -999,13 +1022,13 @@ fn hudSpeed() void { // 0xD430 / 0xD483
 
 /// Draws the horses bar (H) of the HUD.
 fn hudHorses() void { // 0xD4CA
-    if (U8(CH(PLAYER, CF_LAST_CMD)) == RC_WRECKED) return;
+    if (lastCmdOf(PLAYER) == .wrecked) return;
     bar(4, 0xC7, 0xB3, @max(@divTrunc(0x6E * S8(CH(PLAYER, CF_HORSES)), 0x3C), 0), 0x135, 0xB5);
 }
 
 /// Draws the chariot bar (C) of the HUD.
 fn hudChariot() void { // 0xD51C
-    if (U8(CH(PLAYER, CF_LAST_CMD)) == RC_WRECKED) return;
+    if (lastCmdOf(PLAYER) == .wrecked) return;
     bar(1, 0xC7, 0xBC, @max(@divTrunc(0x6E * S8(CH(PLAYER, CF_STRENGTH)), 0x14), 0), 0x135, 0xBE);
 }
 
@@ -1435,12 +1458,12 @@ fn skulduggery() void { // 0xC760
     var spent: i32 = 0;
     var done = false;
     W16(ds.TALENTS, U16(TALENTS_LEFT));
-    E.menuDraw(M_SKULDUGGERY, E.MENU_PANEL);
+    E.menuDraw(M_SKULDUGGERY, .panel);
     while (!done and !E.intro_vars.g_quit) {
         showMoney(U16(ds.TALENTS));
-        const r = E.menuRun(M_SKULDUGGERY);
+        const r = E.menuSelect(Skulduggery, M_SKULDUGGERY);
         switch (r) {
-            0 => blk: {
+            .bribe => blk: {
                 if (U16(ds.TALENTS) < BRIBE_COST) break :blk E.messageBox(tableStr(MSG_NO_TALENTS, 0));
                 if (U8(BRIBES) >= 3) break :blk E.messageBox(E.dsStr(ds.STR_ALL_OPPONENTS_BRIBED));
                 W16(ds.TALENTS, U16(ds.TALENTS) - BRIBE_COST);
@@ -1452,7 +1475,7 @@ fn skulduggery() void { // 0xC760
                 W8(BRIBES, U8(BRIBES) + 1);
                 E.messageBox(buf.z());
             },
-            1 => blk: {
+            .herbs => blk: {
                 if (U16(ds.TALENTS) < HERBS_COST) break :blk E.messageBox(tableStr(MSG_NO_TALENTS, 0));
                 if (U16(HERBS_USED) != 0) break :blk E.messageBox(tableStr(MSG_ONLY_ONCE, 0));
                 W16(HERBS_USED, ds.FLAG_ON);
@@ -1461,7 +1484,7 @@ fn skulduggery() void { // 0xC760
                 E.messageBox(tableStr(MSG_HERBS, 0));
                 W8(CH(PLAYER, CF_MAX_SPEED), U8(CH(PLAYER, CF_MAX_SPEED)) + E.rng(10));
             },
-            2 => blk: {
+            .vestals => blk: {
                 if (U16(ds.TALENTS) < VESTALS_COST) break :blk E.messageBox(tableStr(MSG_NO_TALENTS, 0));
                 if (U16(VESTALS_USED) != 0) break :blk E.messageBox(tableStr(MSG_ONLY_ONCE, 0));
                 W16(VESTALS_USED, ds.FLAG_ON);
@@ -1470,9 +1493,9 @@ fn skulduggery() void { // 0xC760
                 E.messageBox(tableStr(MSG_VESTALS, 0));
                 W8(CH(PLAYER, CF_HORSES), U8(CH(PLAYER, CF_HORSES)) + E.rng(10) + 10);
             },
-            else => done = true,
+            _ => done = true, // Done / Esc
         }
-        if (r >= 0 and r != E.MENU_CANCEL) E.menuHilite(M_SKULDUGGERY, r, 0);
+        if (@intFromEnum(r) != E.MENU_CANCEL) E.menuHilite(M_SKULDUGGERY, @intFromEnum(r), 0);
     }
     W16(TALENTS_LEFT, U16(ds.TALENTS));
     W16(ds.TALENTS, saved - spent);
@@ -1481,7 +1504,7 @@ fn skulduggery() void { // 0xC760
 /// The betting menu: bet in steps of 10 talents, up to 100.
 fn betting() void { // 0xC8BE
     var done = false;
-    E.menuDraw(M_BET, E.MENU_PANEL);
+    E.menuDraw(M_BET, .panel);
     while (!done and !E.intro_vars.g_quit) {
         W16(TALENTS_LEFT, U16(ds.TALENTS) - U16(BET));
         showMoney(U16(TALENTS_LEFT));
@@ -1546,8 +1569,8 @@ fn chooseAndPrepare() bool {
         W8(CH(i, CF_SKID), 0);
         W8(CH(i, CF_STRENGTH), U8(STRENGTH_BY_TYPE + t));
         W8(CH(i, CF_LAPS), U8(LEADLAP));
-        W8(CH(i, CF_LAST_CMD), RC_NONE);
-        W8(CH(i, CF_CMD), RC_NONE);
+        setLastCmd(i, .none);
+        setCmd(i, .none);
         W16(CH(i, CF_DIST), START_DIST);
         W8(CH(i, CF_WRECK), 0);
         W16(FIN(i), ds.FLAG_ON);
@@ -1564,12 +1587,12 @@ fn chooseAndPrepare() bool {
         if (E.intro_vars.g_quit) return false;
         W16(TALENTS_LEFT, U16(ds.TALENTS) - U16(BET));
         showMoney(U16(TALENTS_LEFT));
-        E.menuDraw(M_PREPARE, E.MENU_PANEL);
-        switch (E.menuRun(M_PREPARE)) {
-            0 => go = if (U16(BET) == 0 and U16(TALENTS_LEFT) != 0) E.yesNo(E.dsStr(ds.STR_YOU_HAVE_NOT_BET_RACE_ANYWAY)) else true,
-            1 => skulduggery(),
-            2 => betting(),
-            else => if (E.yesNo(tableStr(MSG_SURE_NO_RACE, 0))) return false,
+        E.menuDraw(M_PREPARE, .panel);
+        switch (E.menuSelect(Prepare, M_PREPARE)) {
+            .race => go = if (U16(BET) == 0 and U16(TALENTS_LEFT) != 0) E.yesNo(E.dsStr(ds.STR_YOU_HAVE_NOT_BET_RACE_ANYWAY)) else true,
+            .skulduggery => skulduggery(),
+            .bet => betting(),
+            _ => if (E.yesNo(tableStr(MSG_SURE_NO_RACE, 0))) return false,
         }
     }
     return true;
@@ -1591,7 +1614,7 @@ fn prepare() bool { // 0xC30E
     i = 0;
     while (i < PLAYER) : (i += 1) roster(i);
     W8(CH(PLAYER, CF_HOME), 0);
-    E.menuDraw(M_CHARIOT, E.MENU_BEVEL);
+    E.menuDraw(M_CHARIOT, .bevel);
     if (!chooseAndPrepare()) { // cancel
         freeSprites();
         freeGallery();
@@ -1694,7 +1717,7 @@ fn result() void {
             },
         }
         var sk = U8(AI_SKILL) + S8(SKILL_BY_PLACE + @as(u32, @intCast(place)));
-        switch (E.dsU8(ds.DIFFICULTY + ds.DIFF_RACE)) {
+        switch (E.difficulty(.race)) {
             0 => sk -= 3,
             1 => sk += 3,
             2 => sk += 6,

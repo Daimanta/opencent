@@ -21,34 +21,25 @@ pub const N_NEIGHBOURS = 8;
 pub const ITALIA = 0; // province ids (record order, see PROVINCE_NAMES)
 pub const CARTHAGO = 1;
 pub const AEGYPTUS = 2;
-pub const ST_FREE = 0;
-pub const ST_OCCUPIED = 1;
-pub const ST_ALLY = 2;
-pub const ST_COLONY = 3;
-pub const ST_CITIZENS = 4;
+/// PV_STATUS: how a province stands with Rome, in promotion order (the game also uses the
+/// number: wealth, popularity).
+pub const ProvinceStatus = enum(u8) { free, occupied, ally, colony, citizens, _ };
 pub const LEVEL_STEP = 25; // courage, morale: 4 levels of 25 (COURAGE_NAMES, MORALE_NAMES)
 pub const MORALE_RESTLESS = 2;
 pub const MORALE_CONTENT = 3; // highest morale level
-pub const TP_NONE = 0;
-pub const TP_QUARTER = 1;
-pub const TP_HALF = 2;
-pub const TP_3_QUARTERS = 3;
-pub const TP_ALL = 4;
-pub const US_READY = 0;
-pub const US_MOVED = 1;
-pub const US_FORMING = 2;
-pub const LT_INFANTRY = 0;
-pub const LT_CAVALRY = 1;
-pub const LT_ARMY = 2; // consular army
+/// PV_TRIBUTE, PV_TRIBUTE_MAX, TRIBUTE_POLICY: the share of a province's wealth Rome takes.
+pub const Tribute = enum(u8) { none, quarter, half, three_quarters, all, _ };
+/// LG_STATUS, FL_STATUS: what a legion or fleet did this turn (none: an empty fleet record).
+pub const UnitStatus = enum(u8) { ready, moved, forming, none = NONE, _ };
+/// LG_TYPE (none: an empty legion record).
+pub const LegionType = enum(u8) { infantry, cavalry, army, none = NONE, _ }; // army: consular army
 pub const RANK_TRIBUNE = 2; // may raise cavalry
 pub const RANK_CONSUL = 6; // may raise consular armies
 pub const RANK_CAESAR = 8; // end of the game
 pub const N_RANK_STEPS = 8; // thresholds at RANK_THRESHOLDS
 pub const PRESTIGE_MAX = 0x100;
-pub const DIFF_LAND = 0;
-pub const DIFF_RACE = 1;
-pub const DIFF_GLADIATORS = 2;
-pub const DIFF_NAVAL = 3;
+/// The four games with their own difficulty level (DIFFICULTY[game]).
+pub const Game = enum(u8) { land, race, gladiators, naval };
 pub const N_DIFF = 4;
 pub const DIFF_MIXED = 4; // name index "Fine Tuning", shown when the four differ
 pub const SCREEN_FILL = 0x74; // the value of DS:0x6344 (MCGA): lower part of province screens
@@ -71,10 +62,10 @@ pub const PV_UNREST = 0x12; // s8
 pub const PV_PROSPERITY = 0x13; // u8 halved by plundering
 pub const PV_LOYALTY = 0x14; // s8
 pub const PV_LAST_TAX = 0x15; // u8
-pub const PV_TRIBUTE = 0x16; // u8 tribute policy TP_x
-pub const PV_TRIBUTE_MAX = 0x17; // u8 highest policy the province accepts
+pub const PV_TRIBUTE = 0x16; // u8 Tribute policy
+pub const PV_TRIBUTE_MAX = 0x17; // u8 Tribute: highest policy the province accepts
 pub const PV_TREASURE = 0x18; // u8 what plundering yields
-pub const PV_STATUS = 0x19; // u8 ST_x
+pub const PV_STATUS = 0x19; // u8 ProvinceStatus
 pub const PV_FORMATION = 0x1A; // u8 enemy battle formation style
 pub const PV_REVOLT = 0x1B; // u8 nonzero = in revolt (0xFF)
 pub const PV_LEGION_NO = 0x1C; // u8 number of the last legion raised here
@@ -89,8 +80,8 @@ pub const LEGION_NO_MAX = 50;
 pub const MIN_RECRUITS = 100; // manpower needed to raise a legion
 pub const LG_COURAGE = 0x0B; // u8 courage / training, +2 a year
 pub const LG_LOCATION = 0x0C; // u8
-pub const LG_TYPE = 0x0D; // u8 LT_x or NONE
-pub const LG_STATUS = 0x0E; // u8 US_x
+pub const LG_TYPE = 0x0D; // u8 LegionType
+pub const LG_STATUS = 0x0E; // u8 UnitStatus
 pub const LG_MET_ELEPHANTS = 0x0F; // u8 0xFF after a battle against elephants
 pub const LG_COMMANDER = 0x10; // u8
 pub const LG_FLEET = 0x11; // u8 fleet carrying it or NONE
@@ -102,7 +93,7 @@ pub const FL_QUINQUEREMES = 0x02;
 pub const FL_GALLEONS = 0x04;
 pub const FL_SEA = 0x06; // u8 location 27-36
 pub const FL_HOME = 0x07; // u8 home province
-pub const FL_STATUS = 0x08; // u8 US_x or NONE
+pub const FL_STATUS = 0x08; // u8 UnitStatus
 pub const FL_LEGION = 0x09; // u8 legion on board or NONE
 pub const FL_MEN_PER_SHIP = 0x0A; // u8
 pub const N_SHIP_TYPES = 3;
@@ -114,9 +105,9 @@ pub const ENEMY_FLEET_TYPE = 0x3D90; // u16 ship type per enemy fleet (3-5)
 pub const ENEMY_FLEET_MAX = 0x3D96; // u16 most ships per enemy fleet
 pub const FIRST_FLEET_CREW = N_LAND_ENEMIES; // enemy army 11 + k = the crew of enemy fleet 3 + k
 pub const ENEMIES = 0xC112;
-pub const EN_TYPE = 0x00; // u8 ET_x
-pub const ET_TO_ROME = 0;
-pub const ET_WANDERS = 1;
+pub const EN_TYPE = 0x00; // u8 EnemyType
+/// EN_TYPE: where an enemy army goes.
+pub const EnemyType = enum(u8) { to_rome, wanders, _ };
 pub const EN_LOCATION = 0x01; // u8
 pub const EN_HOME = 0x02; // u16 home province
 pub const EN_CAV = 0x04; // u16
@@ -155,13 +146,13 @@ pub const MITEM_X1 = 8;
 pub const MITEM_Y1 = 10;
 pub const MITEM_TEXT_DX = 11; // item text starts right of the marker
 pub const MENU_TITLE_DY = 6;
-pub const DIFFICULTY = 0x048E; // 4 bytes, DIFF_x
+pub const DIFFICULTY = 0x048E; // u8 x 4: level by Game
 pub const TALENTS = 0x634A; // u16
 pub const TURNS = 0x634C; // u16 years played; year = 275 - n BC
 pub const POPULARITY = 0x634E; // u8 0-100
 pub const PRESTIGE = 0x594A; // s16 0-256
 pub const RANK = 0x5971; // u8
-pub const TRIBUTE_POLICY = 0x5FC0; // u8 general policy for new provinces
+pub const TRIBUTE_POLICY = 0x5FC0; // u8 Tribute: general policy for new provinces
 pub const CUR_PROVINCE = 0xC080; // u8 province whose screen is open
 pub const GAMES_HELD = 0xC100; // u16
 pub const BATTLES = 0xC0F8; // u16 land battles fought (end summary)
@@ -206,7 +197,7 @@ pub const LOC_XY = 0x1AB8; // s16 x, y per location (map coordinates of units)
 pub const NEIGHBOURS = 0x50EC; // u8 x 8 per location, NONE = unused
 pub const SEA_DIST_ROME = 0x3D55; // u8 by location (seas only)
 pub const CONTINUE_PROMPT = 0x3E40; // u16 pointer: "Click to continue" / "Hit any key to continue"
-pub const STATUS_NAMES = 0x57B2; // by ST_x: "not Roman", "Occupied", ...
+pub const STATUS_NAMES = 0x57B2; // by ProvinceStatus: "not Roman", "Occupied", ...
 pub const MORALE_NAMES = 0x5734; // "Rebellious", "Angry", "Restless", "Content"
 pub const PROVINCE_ORDER = 0x5718; // u8 x 27: provinces in alphabetical order
 pub const RANK_NAMES = 0x5972; // by rank

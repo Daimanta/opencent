@@ -85,7 +85,7 @@ fn tableStr(table: u32, i: u32) []const u8 {
 fn removeHomeFleets(q: i32) void {
     var f: i32 = ds.FIRST_ENEMY_FLEET;
     while (f < ds.N_FLEETS) : (f += 1) {
-        if (E.dsU8(ds.FLT(f, ds.FL_HOME)) == q) E.dsW8(ds.FLT(f, ds.FL_STATUS), ds.NONE);
+        if (E.dsU8(ds.FLT(f, ds.FL_HOME)) == q) E.setFleetStatus(f, .none);
     }
 }
 
@@ -103,7 +103,7 @@ pub fn foreignProvince(p: i32) void {
     } else if (p >= ds.FIRST_SEA) {
         var f: i32 = ds.FIRST_ENEMY_FLEET;
         while (f < ds.N_FLEETS) : (f += 1) {
-            if (E.dsU8(ds.FLT(f, ds.FL_STATUS)) != ds.NONE and E.dsU8(ds.FLT(f, ds.FL_SEA)) == p) {
+            if (E.fleetStatus(f) != .none and E.dsU8(ds.FLT(f, ds.FL_SEA)) == p) {
                 _ = b.s(tableStr(ds.FLEET_NAMES, @intCast(f))).s(E.dsStr(ds.STR_IN_2));
                 break;
             }
@@ -433,9 +433,9 @@ fn cleopatraNight() void { // 0x63D4
 /// A province has been won (r != 0): it becomes Occupied, with the general tribute policy.
 fn conquered(q: i32, r: i32) bool {
     if (r != 0) {
-        E.dsW8(ds.PROV(q, ds.PV_STATUS), ds.ST_OCCUPIED);
+        E.setProvStatus(q, .occupied);
         E.dsW8(ds.PROV(q, ds.PV_YEARS), 0);
-        E.dsW8(ds.PROV(q, ds.PV_TRIBUTE), E.dsU8(ds.TRIBUTE_POLICY)); // the general tribute policy
+        E.setProvTribute(q, @enumFromInt(E.dsU8(ds.TRIBUTE_POLICY))); // the general tribute policy
     }
     return r != 0;
 }
@@ -465,7 +465,7 @@ fn answersMenu(answers: u32, st: i32) [N_ANSWERS]u8 {
     var k: i32 = WINDOW_TABS;
     while (k < 2 * WINDOW_TABS and k < s_tab.count()) : (k += 1)
         E.gfxDrawPic(&s_tab.frames[@intCast(k)], E.dsS16(M_TALK + ds.MENU_X0), E.dsS16(M_TALK + ds.MENU_Y0));
-    E.menuDraw(M_TALK, E.MENU_PLAIN);
+    E.menuDraw(M_TALK, .plain);
     E.gfxTargetScreen();
     E.gfxCopyBg(8, 0x97, 0x6E, 0xC6);
     return code;
@@ -523,9 +523,10 @@ pub fn provinceEnter(i: i32, q: i32) bool {
             st = E.dsU8(replies +% @as(u32, @bitCast(stride * level * 2)) +% step);
         }
         if (st == TALK_ALLIANCE) {
-            E.dsW8(ds.PROV(q, ds.PV_TRIBUTE), @intCast(r + 1));
-            E.dsW8(ds.PROV(q, ds.PV_TRIBUTE_MAX), @intCast(r + 1));
-            E.dsW8(ds.PROV(q, ds.PV_STATUS), ds.ST_ALLY);
+            const offered: ds.Tribute = @enumFromInt(r + 1);
+            E.setProvTribute(q, offered);
+            E.dsW8(ds.PROV(q, ds.PV_TRIBUTE_MAX), @intFromEnum(offered));
+            E.setProvStatus(q, .ally);
             E.dsW16(ds.ALLIES, E.dsU16(ds.ALLIES) +% 1);
             E.dsW8(ds.PROV(q, ds.PV_YEARS), 0);
             const mp = @as(u32, E.dsU16(ds.PROV(q, ds.PV_MANPOWER))) + E.dsU16(ds.PROV(q, ds.PV_CAV)) + E.dsU16(ds.PROV(q, ds.PV_INF)); // their army joins
