@@ -10,6 +10,8 @@ const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
 const sys = @import("sys.zig");
+const text_import = @import("text.zig");
+const sttx = @import("translations/static.zig");
 const G = E.gfx_vars;
 
 const version = @import("build_options").version;
@@ -528,7 +530,7 @@ fn pickSlot(title: u32) i32 {
 
 /// Save Game: pick a slot, edit its description, write N.CSV.
 fn saveGame() void { // root 0x7651
-    const slot = pickSlot(ds.STR_SELECT_A_SAVE_POSITION);
+    const slot = pickSlot(sttx.STR_SELECT_A_SAVE_POSITION);
     if (slot == E.MENU_CANCEL) return;
     const name = E.dsMut(SAVE_NAME); // 0x7876
     @memset(name[0..SAVE_NAME_LEN], 0);
@@ -536,33 +538,33 @@ fn saveGame() void { // root 0x7651
     const keep = @min(old.len, SAVE_NAME_LEN - 1);
     @memcpy(name[0..keep], old[0..keep]);
     G.g_text_color = ds.ERASE_COLOR;
-    E.textDrawCentered(E.dsStr(ds.STR_SELECT_A_SAVE_POSITION), E.SCR_W / 2, SLOT_TITLE_Y);
+    E.textDrawCentered(text_import.get_fixed_string(sttx.STR_SELECT_A_SAVE_POSITION), E.SCR_W / 2, SLOT_TITLE_Y);
     G.g_text_color = E.COL_WHITE;
-    E.textDrawCentered(E.dsStr(ds.STR_ENTER_A_GAME_DESCRIPTION), E.SCR_W / 2, SLOT_TITLE_Y);
+    E.textDrawCentered(text_import.get_fixed_string(sttx.STR_ENTER_A_GAME_DESCRIPTION), E.SCR_W / 2, SLOT_TITLE_Y);
     G.g_color = ds.PANEL_COLOR;
     G.g_text_color = E.COL_BLACK;
     if (!editLine(name[0 .. SAVE_NAME_LEN + 1], SLOT_X, SLOT_Y + SLOT_DY * slot, SAVE_NAME_LEN, SLOT_MAX_X)) return;
     if (name[0] == 0) {
-        const u = E.dsStr(ds.STR_UNTITLED);
+        const u = text_import.get_fixed_string(sttx.STR_UNTITLED);
         @memcpy(name[0..u.len], u);
         name[u.len] = 0;
     }
     var fname: [8]u8 = undefined;
     if (!E.gameSaveFile(slotFile(&fname, slot)))
-        messageBox(E.dsStr(ds.STR_SAVE_FAILED_COULD_NOT_CREATE)); // "Save Failed\nCould not create file"
+        messageBox(text_import.get_fixed_string(sttx.STR_SAVE_FAILED_COULD_NOT_CREATE)); // "Save Failed\nCould not create file"
 }
 
 /// Load Game: pick a slot and load it.
 fn loadGame() void { // root 0x76E6
-    const slot = pickSlot(ds.STR_SELECT_A_GAME_TO_LOAD);
+    const slot = pickSlot(sttx.STR_SELECT_A_GAME_TO_LOAD);
     if (slot == E.MENU_CANCEL) return;
     if (E.dsU8(slotName(slot)) == 0) {
-        messageBox(E.dsStr(ds.STR_NO_SAVED_GAME_AT_THAT));
+        messageBox(text_import.get_fixed_string(sttx.STR_NO_SAVED_GAME_AT_THAT));
         return;
     }
     var fname: [8]u8 = undefined;
     if (!E.gameLoadFile(slotFile(&fname, slot)))
-        messageBox(E.dsStr(ds.STR_LOAD_FAILED_COULD_NOT_OPEN)); // "Load Failed\nCould not open file"
+        messageBox(text_import.get_fixed_string(sttx.STR_LOAD_FAILED_COULD_NOT_OPEN)); // "Load Failed\nCould not open file"
 }
 
 /// New Game: reloads the start state from CENT/NEWGAME.LZW.
@@ -605,7 +607,7 @@ fn fineTuning() void {
         const g: ds.Game = @enumFromInt(gm);
         const t = E.dsMut(LEVEL_TITLE)[0..LEVEL_TITLE_SIZE];
         const game_name = E.dsStr(E.dsU16((Menu{ .m = M_FINE_TUNING }).item(gm)));
-        _ = E.join(t, &.{ game_name, E.dsStr(ds.STR_DIFFICULTY_MENU) });
+        _ = E.join(t, &.{ game_name, text_import.get_fixed_string(sttx.STR_DIFFICULTY_MENU) });
         menuDraw(M_LEVEL, .bevel);
         menuHilite(M_LEVEL, E.difficulty(g), 1);
         const l = menuRun(M_LEVEL);
@@ -652,7 +654,7 @@ pub fn optionsMenu() bool {
             messageBox(E.join(&about, &.{ about_message, version }));
         },
         .difficulty => difficulty(),
-        .quit => quit = yesNo(E.dsStr(ds.STR_REALLY_QUIT)),
+        .quit => quit = yesNo(text_import.get_fixed_string(sttx.STR_REALLY_QUIT)),
         .@"continue", .cancel, _ => {},
     }
     return quit or E.intro_vars.g_quit;

@@ -7,6 +7,8 @@ const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
 const sys = @import("sys.zig");
+const text_import = @import("text.zig");
+const sttx = @import("translations/static.zig");
 const G = E.gfx_vars;
 
 const GRID = 48;
@@ -709,7 +711,7 @@ fn loadField(loc: i32) bool { // 0xBBC7
     for (&s_sets, 0..) |*set, si| {
         const s: u32 = @intCast(si);
         var name: E.Text(8) = .{};
-        _ = name.s(E.dsStr(SPRITE_SETS + 10 * s + 4));
+        _ = name.append(E.dsStr(SPRITE_SETS + 10 * s + 4));
         if (barb and (s == 1 or s == 3)) name.buf[0] = 'b';
         if (!E.spritesLoad(set, &a, name.z())) ok = false;
         if (E.dsU16(SPRITE_SETS + 10 * s + 8) != 0) { // enemy sets: nibble 4 -> their colour
@@ -1071,15 +1073,15 @@ fn unitInfo(i: i32) void { // 0xDCA2
     var b: E.Text(160) = .{};
     if (u.type != .general) {
         E.gfxBevelBox(ds.PANEL_COLOR, x0, 0x18, x0 + 0x46, 0x40);
-        _ = b.s(E.roman(@intCast(i))).s(if (u.side == 1) E.dsStr(ds.STR_UNIT) else tableStr(COHORT_WORD, 0));
+        _ = b.append(E.roman(@intCast(i))).append(if (u.side == 1) text_import.get_fixed_string(sttx.STR_UNIT) else tableStr(COHORT_WORD, 0));
         G.g_text_color = E.COL_WHITE;
         E.textDraw(b.z(), x0 + 5, 0x1D);
         var m: E.Text(160) = .{};
-        _ = m.d(u.men).s(tableStr(UNIT_TYPE_WORDS, @intFromEnum(u.type)));
+        _ = m.d(u.men).append(tableStr(UNIT_TYPE_WORDS, @intFromEnum(u.type)));
         E.textDraw(m.z(), x0 + 5, lh + 0x1D);
         if (u.state == .rout) {
             G.g_text_color = E.COL_PROMPT;
-            E.textDraw(E.dsStr(ds.STR_PANICKED), x0 + 5, 2 * lh + 0x1D);
+            E.textDraw(text_import.get_fixed_string(sttx.STR_PANICKED), x0 + 5, 2 * lh + 0x1D);
         } else {
             const lvl: u32 = @intCast(@divTrunc(@as(i32, u.morale), 25));
             G.g_text_color = E.dsU16(MORALE_COLOURS + 2 * lvl);
@@ -1088,9 +1090,9 @@ fn unitInfo(i: i32) void { // 0xDCA2
         return;
     }
     if (u.side == 1) {
-        _ = b.s(tableStr(GENERAL_WORD, 0));
-    } else _ = b.s(E.dsStr(E.dsU16(ds.CMD(s_cmd, ds.CM_NAME)))).s(E.dsStr(ds.STR_CHARISMA)).d(cmd8(ds.CM_CHARISMA))
-        .s(E.dsStr(ds.STR_VOICE)).d(cmd8(ds.CM_VOICE));
+        _ = b.append(tableStr(GENERAL_WORD, 0));
+    } else _ = b.append(E.dsStr(E.dsU16(ds.CMD(s_cmd, ds.CM_NAME)))).append(text_import.get_fixed_string(sttx.STR_CHARISMA)).d(cmd8(ds.CM_CHARISMA))
+        .append(text_import.get_fixed_string(sttx.STR_VOICE)).d(cmd8(ds.CM_VOICE));
     const s = b.z();
     const r = E.textBox(s, 0, 0, 0, 0);
     const w = @as(i32, r.x1) - r.x0 + 14;
@@ -1192,7 +1194,7 @@ fn meleeUnit(i: i32, o: u8) void { // 0xD818
     if (u.type == .general) return;
     const n = u.ord[0] & ORD_STEPS;
     var b: E.Text(96) = .{};
-    _ = b.s(tableStr(RELEASE_WORD, 0)).s(tableStr(COHORT_WORD, 0)).s(E.dsStr(ds.STR_SPACE)).s(E.roman(@intCast(i)));
+    _ = b.append(tableStr(RELEASE_WORD, 0)).append(tableStr(COHORT_WORD, 0)).append(text_import.get_fixed_string(sttx.STR_SPACE)).append(E.roman(@intCast(i)));
     E.messageBox(b.z());
     if (u.state == .melee) {
         u.ord[0] &= ORD_DIR_MASK;
@@ -1212,7 +1214,7 @@ fn meleeUnit(i: i32, o: u8) void { // 0xD818
 fn retreatUnit(i: i32, o: u8) void { // 0xD7AC
     const u = unit(i);
     const n = u.ord[0] & ORD_STEPS;
-    E.messageBox(E.dsStr(ds.STR_RUN_AWAY));
+    E.messageBox(text_import.get_fixed_string(sttx.STR_RUN_AWAY));
     if (u.state == .gone) return;
     if (u.state == .melee) u.state = .normal;
     rout(i);
@@ -1329,7 +1331,7 @@ fn commandScreen() bool { // 0xD1C8
         },
         2 => { // Melee: "Release The Legion!"
             var b: E.Text(64) = .{};
-            E.messageBox(b.s(tableStr(RELEASE_WORD, 0)).s(tableStr(THE_LEGION_WORD, 0)).z());
+            E.messageBox(b.append(tableStr(RELEASE_WORD, 0)).append(tableStr(THE_LEGION_WORD, 0)).z());
             var i: i32 = 1;
             while (i < N) : (i += 1) {
                 const u = unit(i);
@@ -1348,7 +1350,7 @@ fn commandScreen() bool { // 0xD1C8
             return true;
         },
         3 => { // Retreat
-            E.messageBox(E.dsStr(ds.STR_RUN_AWAY_RUN_AWAY));
+            E.messageBox(text_import.get_fixed_string(sttx.STR_RUN_AWAY_RUN_AWAY));
             var i: i32 = 1;
             while (i < N) : (i += 1) {
                 const u = unit(i);
@@ -1464,17 +1466,17 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
     }
 
     var legname: E.Text(40) = .{};
-    _ = legname.s(E.roman(E.dsU8(ds.LEG(legion, ds.LG_NUMBER)))).s(E.dsStr(ds.LEG(legion, ds.LG_NAME)));
+    _ = legname.append(E.roman(E.dsU8(ds.LEG(legion, ds.LG_NUMBER)))).append(E.dsStr(ds.LEG(legion, ds.LG_NAME)));
     const lname = legname.z();
     if (won) E.dsW16(ds.VICTORIES, E.dsU16(ds.VICTORIES) +% 1);
     const S_ = E.dsStr;
     var b: E.Text(700) = .{};
-    _ = b.s(tableStr(if (won) VICTORY_TITLE else DEFEAT_TITLE, 0)).s(S_(ds.STR_THE_LEGIONNAIRES_OF)).s(lname).s(S_(ds.STR_HAVE_MET_THE_ARMY_OF))
-        .s(tableStr(ds.PROVINCE_NAMES, A.home)).s(S_(ds.STR_ON_THE_FIELD_OF_BATTLE)).s(tableStr(ds.LEADER_NAMES, A.home))
-        .s(S_(ds.STR_S_ARMY_USED_THE)).s(tableStr(tactic(s_efor, s_etac), 0)).s(S_(ds.STR_TACTIC_AGAINST_THE))
-        .s(tableStr(tactic(s_pfor, s_ptac), 0)).s(S_(ds.STR_OF)).s(S_(E.dsU16(ds.CMD(s_cmd, ds.CM_NAME)))).s(S_(ds.STR_AND_THE_OUTCOME_WAS))
-        .s(tableStr(if (won) VICTORY_TEXT else DEFEAT_TEXT, 0)).s(lname).s(S_(ds.STR_VS)).s(tableStr(ds.PROVINCE_NAMES, A.home))
-        .s(S_(ds.STR_CASUALTIES_SURVIVORS)); // "\nCasualties\nSurvivors"
+    _ = b.append(tableStr(if (won) VICTORY_TITLE else DEFEAT_TITLE, 0)).append(S_(sttx.STR_THE_LEGIONNAIRES_OF)).append(lname).append(S_(sttx.STR_HAVE_MET_THE_ARMY_OF))
+        .append(tableStr(ds.PROVINCE_NAMES, A.home)).append(S_(sttx.STR_ON_THE_FIELD_OF_BATTLE)).append(tableStr(ds.LEADER_NAMES, A.home))
+        .append(S_(sttx.STR_S_ARMY_USED_THE)).append(tableStr(tactic(s_efor, s_etac), 0)).append(S_(sttx.STR_TACTIC_AGAINST_THE))
+        .append(tableStr(tactic(s_pfor, s_ptac), 0)).append(S_(sttx.STR_OF)).append(S_(E.dsU16(ds.CMD(s_cmd, ds.CM_NAME)))).append(S_(sttx.STR_AND_THE_OUTCOME_WAS))
+        .append(tableStr(if (won) VICTORY_TEXT else DEFEAT_TEXT, 0)).append(lname).append(S_(sttx.STR_VS)).append(tableStr(ds.PROVINCE_NAMES, A.home))
+        .append(S_(sttx.STR_CASUALTIES_SURVIVORS)); // "\nCasualties\nSurvivors"
     const text = b.z();
     const r = E.textBox(text, E.textWidth(tableStr(DEFEAT_TEXT, 0)), 0, E.SCR_CX, E.SCR_CY);
     const x0: i32 = @as(i16, r.x0 -% 7);

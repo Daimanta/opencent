@@ -8,6 +8,9 @@ const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
 const sys = @import("sys.zig");
+const text_import = @import("text.zig");
+const sttx = @import("translations/static.zig");
+
 const G = E.gfx_vars;
 
 const M_TALK = 0x4080; // three answers, items at DS:0x405C, count DS:0x408E
@@ -99,17 +102,17 @@ pub fn foreignProvince(p: i32) void {
         if (E.dsU16(ds.ENM(e, ds.EN_ACTIVE)) != 0 and E.dsU8(ds.ENM(e, ds.EN_LOCATION)) == p) break;
     }
     if (e < ds.N_LAND_ENEMIES) {
-        _ = b.s(E.dsStr(ds.STR_MARAUDING_ARMY_OF)).s(provName(E.dsU16(ds.ENM(e, ds.EN_HOME)))).s(E.dsStr(ds.STR_IN));
+        _ = b.append(text_import.get_fixed_string(sttx.STR_MARAUDING_ARMY_OF)).append(provName(E.dsU16(ds.ENM(e, ds.EN_HOME)))).append(text_import.get_fixed_string(sttx.STR_IN));
     } else if (p >= ds.FIRST_SEA) {
         var f: i32 = ds.FIRST_ENEMY_FLEET;
         while (f < ds.N_FLEETS) : (f += 1) {
             if (E.fleetStatus(f) != .none and E.dsU8(ds.FLT(f, ds.FL_SEA)) == p) {
-                _ = b.s(tableStr(ds.FLEET_NAMES, @intCast(f))).s(E.dsStr(ds.STR_IN_2));
+                _ = b.append(tableStr(ds.FLEET_NAMES, @intCast(f))).append(text_import.get_fixed_string(sttx.STR_IN_2));
                 break;
             }
         }
     }
-    E.messageBox(b.s(provName(p)).z());
+    E.messageBox(b.append(provName(p)).z());
 }
 
 // ---- small helpers ----
@@ -165,9 +168,9 @@ fn say(text: []const u8, color: i32, quote: u8) void {
     const t = text;
     if (quote != 0) {
         all.ch(quote);
-        _ = all.s(t[0..@min(t.len, 254)]);
+        _ = all.append(t[0..@min(t.len, 254)]);
         all.ch(quote);
-    } else _ = all.s(t[0..@min(t.len, 255)]);
+    } else _ = all.append(t[0..@min(t.len, 255)]);
     var line: [LINE_SIZE:0]u8 = @splat(0);
     var len: usize = 0;
     const lh = @as(i32, E.dsU8(ds.FONT_HEIGHT)) + E.dsU8(ds.FONT_LEADING) - 1;
@@ -208,7 +211,7 @@ fn say(text: []const u8, color: i32, quote: u8) void {
 /// Writes n blank lines into the audience window.
 fn blank(n: i32) void { // root 0x5AE6
     var k: i32 = 0;
-    while (k < n) : (k += 1) say(E.dsStr(ds.STR_EMPTY), E.COL_BLACK, 0);
+    while (k < n) : (k += 1) say(text_import.get_fixed_string(sttx.STR_EMPTY), E.COL_BLACK, 0);
 }
 
 /// A dialogue file: u16 offsets, string n runs to offset n+1 (root 0x04B8).
@@ -259,15 +262,15 @@ fn scoutReport(p: i32, a: *const E.Archive) void {
     blank(1);
     const army = (3 * @as(u32, E.dsU16(ds.PROV(p, ds.PV_CAV))) + E.dsU16(ds.PROV(p, ds.PV_INF))) / 2500;
     var b: E.Text(400) = .{};
-    _ = b.s(E.dsStr(ds.STR_THE_WEALTH_OF)).s(provName(p)).s(E.dsStr(ds.STR_IS))
-        .s(tableStr(WEALTH_WORDS, @min(E.dsU8(ds.PROV(p, ds.PV_TREASURE)) / 40, 3)))
-        .s(E.dsStr(ds.STR_THE_ARMY_IS)).s(tableStr(ARMY_WORDS, @min(army, 3))).s(E.dsStr(ds.STR_AND_THE_SOLDIERS_ARE_KNOWN))
-        .s(tableStr(COURAGE_WORDS, E.dsU8(ds.PROV(p, ds.PV_COURAGE)) / ds.LEVEL_STEP));
+    _ = b.append(text_import.get_fixed_string(sttx.STR_THE_WEALTH_OF)).append(provName(p)).append(text_import.get_fixed_string(sttx.STR_IS))
+        .append(tableStr(WEALTH_WORDS, @min(E.dsU8(ds.PROV(p, ds.PV_TREASURE)) / 40, 3)))
+        .append(text_import.get_fixed_string(sttx.STR_THE_ARMY_IS)).append(tableStr(ARMY_WORDS, @min(army, 3))).append(text_import.get_fixed_string(sttx.STR_AND_THE_SOLDIERS_ARE_KNOWN))
+        .append(tableStr(COURAGE_WORDS, E.dsU8(ds.PROV(p, ds.PV_COURAGE)) / ds.LEVEL_STEP));
     say(b.z(), 0, 0); // "The wealth of X is ..., the army is ..."
     prompt();
     blank(2);
     var g: E.Text(400) = .{};
-    _ = g.s(tableStr(ds.LEADER_NAMES, @intCast(p))).s(E.dsStr(ds.STR_THE_LEADER_OF)).s(provName(p)).s(E.dsStr(ds.STR_OFFERS_A_GREETING));
+    _ = g.append(tableStr(ds.LEADER_NAMES, @intCast(p))).append(text_import.get_fixed_string(sttx.STR_THE_LEADER_OF)).append(provName(p)).append(text_import.get_fixed_string(sttx.STR_OFFERS_A_GREETING));
     say(g.z(), 0, 0); // "Hannibal, the leader of Carthago, offers a greeting:"
 }
 
@@ -290,9 +293,9 @@ fn separator() void { // root 0x71DF
 
 /// A file name of the nego archive with the province letter ('@' + p): "leaderB.cbm".
 fn provFile(buf: *E.Text(16), base: []const u8, p: i32, ext: []const u8) []const u8 {
-    _ = buf.s(base);
+    _ = buf.append(base);
     buf.ch('@' +% @as(u8, @truncate(@as(u32, @bitCast(p)))));
-    return buf.s(ext).z();
+    return buf.append(ext).z();
 }
 
 /// Prepares an audience with province p's leader: scenery, portrait, frames; loads the
@@ -393,9 +396,9 @@ fn cleopatraIntro() void { // 0x62E6
     drawLove(&s_love2, 2, 0, 0);
     G.g_color = ds.SCREEN_FILL;
     E.gfxFillRect(ANSWER_X0, ANSWER_Y0, ANSWER_X1, ANSWER_Y1);
-    say(E.dsStr(ds.STR_CLEOPATRA_ENTERTAINS_THE), E.COL_BLACK, 0);
+    say(text_import.get_fixed_string(sttx.STR_CLEOPATRA_ENTERTAINS_THE), E.COL_BLACK, 0);
     blank(1);
-    say(E.dsStr(ds.STR_INFATUATED_WITH_THE), E.COL_BLACK, 0);
+    say(text_import.get_fixed_string(sttx.STR_INFATUATED_WITH_THE), E.COL_BLACK, 0);
     blank(1);
     prompt();
     drawLove(&s_love2, 1, 0, 0);
@@ -477,8 +480,8 @@ pub fn provinceEnter(i: i32, q: i32) bool {
     E.uiWaitRelease();
     if (E.dsU8(ds.PROV(q, ds.PV_REVOLT)) != 0) { // in revolt: straight to battle
         var b: E.Text(256) = .{};
-        _ = b.s(E.roman(E.dsU8(ds.LEG(i, ds.LG_NUMBER)))).s(E.dsStr(ds.LEG(i, ds.LG_NAME)))
-            .s(E.dsStr(E.dsU16(REVOLT_MSG_1))).s(provName(q)).s(E.dsStr(E.dsU16(REVOLT_MSG_2)));
+        _ = b.append(E.roman(E.dsU8(ds.LEG(i, ds.LG_NUMBER)))).append(E.dsStr(ds.LEG(i, ds.LG_NAME)))
+            .append(E.dsStr(E.dsU16(REVOLT_MSG_1))).append(provName(q)).append(E.dsStr(E.dsU16(REVOLT_MSG_2)));
         E.messageBox(b.z());
         const r = conquered(q, E.battleLand(q, i, ds.REBELS));
         if (r) removeHomeFleets(q);
@@ -547,7 +550,7 @@ pub fn provinceEnter(i: i32, q: i32) bool {
                 leaderSays(&t, st);
                 blank(1);
                 delay(T_LONG_PAUSE);
-                say(E.dsStr(ds.STR_CLEOPATRA_CALLS_THE_GUARDS), E.COL_BLACK, 0);
+                say(text_import.get_fixed_string(sttx.STR_CLEOPATRA_CALLS_THE_GUARDS), E.COL_BLACK, 0);
                 prompt();
             } else if (st == TALK_CLEO_NIGHT) cleopatraNight();
             if (st <= TALK_CLEO_LEAVE) {

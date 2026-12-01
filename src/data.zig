@@ -4,9 +4,7 @@ const std = @import("std");
 const sys = @import("sys.zig");
 const ds = @import("ds.zig");
 const T = @import("types.zig");
-
-var s_dir: [1024]u8 = @splat(0);
-var s_dg: [ds.DGROUP_SIZE]u8 = @splat(0); // DGROUP image, the whole 64 KB segment
+const globals = @import("globals.zig");
 
 const DGROUP_FILE_OFF = 0xB400; // DS:0 in OVL0.OVL (see ANALYSIS.md 1)
 const DGROUP_MIN_SIZE = 0x1000; // sanity check on OVL0.OVL
@@ -62,52 +60,56 @@ fn openGameFile(name: []const u8) ?sys.File {
 /// Reads a whole file from the game folder into a new buffer (null if missing; free with
 /// sys.free).
 fn readFile(name: []const u8) ?[]u8 {
-    const f = openGameFile(name) orelse return null;
-    defer sys.close(f);
-    return sys.readWhole(f);
+    const file = openGameFile(name);
+    if (file == null) {
+        return null;
+    } else {
+        defer sys.close(file.?);
+        return sys.readWhole(file.?);
+    }
 }
 
 /// Loads DGROUP (the original's data segment) from OVL0.OVL in game_dir; false if it is missing.
 pub fn dataInit(game_dir: []const u8) bool {
-    _ = join(&s_dir, &.{game_dir});
+    _ = join(&globals.globals.s_dir, &.{game_dir});
     const ovl = readFile("OVL0.OVL") orelse return false;
     defer sys.free(ovl);
     if (ovl.len < DGROUP_FILE_OFF + DGROUP_MIN_SIZE) return false; // main() reports it
     const image = ovl[DGROUP_FILE_OFF..];
     const copy = @min(image.len, ds.DGROUP_SIZE);
-    @memset(&s_dg, 0); // BSS zeroed
-    @memcpy(s_dg[0..copy], image[0..copy]);
+    @memset(&globals.globals.s_dg, 0); // BSS zeroed
+    @memcpy(globals.globals.s_dg[0..copy], image[0..copy]);
     return true;
 }
 
 /// The game folder given to dataInit.
 pub fn dataDir() []const u8 {
-    return std.mem.sliceTo(&s_dir, 0);
+    return std.mem.sliceTo(&globals.globals.s_dir, 0);
 }
 
 // DGROUP access by address (offsets wrap at 64 KB like the original's segment):
 // read u8, u16, s16, a string or a pointer; write u8, u16.
 pub fn dsU8(off: u32) u8 {
-    return s_dg[off & 0xFFFF];
+    return globals.globals.s_dg[off & 0xFFFF];
 }
 pub fn dsU16(off: u32) u16 {
-    return @as(u16, s_dg[off & 0xFFFF]) | @as(u16, s_dg[(off +% 1) & 0xFFFF]) << 8;
+    return @as(u16, globals.globals.s_dg[off & 0xFFFF]) | @as(u16, globals.globals.s_dg[(off +% 1) & 0xFFFF]) << 8;
 }
 pub fn dsStr(off: u32) []const u8 { // up to the terminating 0 (or the end of DGROUP)
-    return std.mem.sliceTo(s_dg[off & 0xFFFF ..], 0);
+    return std.mem.sliceTo(globals.globals.s_dg[off & 0xFFFF ..], 0);
 }
 pub fn dsPtr(off: u32) [*]const u8 {
-    return @as([*]u8, &s_dg) + (off & 0xFFFF);
+    return @as([*]u8, &globals.globals.s_dg) + (off & 0xFFFF);
 }
 pub fn dsMut(off: u32) [*]u8 {
-    return @as([*]u8, &s_dg) + (off & 0xFFFF);
+    return @as([*]u8, &globals.globals.s_dg) + (off & 0xFFFF);
 }
 pub fn dsW8(off: u32, v: u8) void {
-    s_dg[off & 0xFFFF] = v;
+    globals.globals.s_dg[off & 0xFFFF] = v;
 }
 pub fn dsW16(off: u32, v: u16) void {
-    s_dg[off & 0xFFFF] = @truncate(v);
-    s_dg[(off +% 1) & 0xFFFF] = @truncate(v >> 8);
+    globals.globals.s_dg[off & 0xFFFF] = @truncate(v);
+    globals.globals.s_dg[(off +% 1) & 0xFFFF] = @truncate(v >> 8);
 }
 pub fn dsS16(off: u32) i16 {
     return @bitCast(dsU16(off));

@@ -4,6 +4,8 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const text_import = @import("text.zig");
+const sttx = @import("translations/static.zig");
 const G = E.gfx_vars;
 
 const YEAR_ZERO = 0x113; // 275: the year shown is 275 - TURNS BC, then AD
@@ -47,7 +49,7 @@ fn drawAtLocation(frame: i32, loc: i32) void {
 fn drawYear() void { // root 0x4A44
     const y = YEAR_ZERO - @as(i32, E.dsU16(ds.TURNS));
     var buf: E.Text(24) = .{};
-    _ = buf.d(@abs(y)).s(if (y > 0) " BC" else " AD");
+    _ = buf.d(@abs(y)).append(if (y > 0) " BC" else " AD");
     const x0 = E.dsS16(RECT_YEAR);
     const y0 = E.dsS16(RECT_YEAR + 2);
     const x1 = E.dsS16(RECT_YEAR + 4);
@@ -63,7 +65,7 @@ fn drawEndTurn() void { // root 0x4AC6
     const y0: i32 = E.dsS16(RECT_END + 2);
     E.gfxBevelBox(ds.PANEL_COLOR, x0, y0, E.dsS16(RECT_END + 4), E.dsS16(RECT_END + 6));
     G.g_text_color = E.COL_WHITE;
-    E.textDraw(E.dsStr(ds.STR_END_TURN), x0 + 5, y0 + 4);
+    E.textDraw(text_import.get_fixed_string(sttx.STR_END_TURN), x0 + 5, y0 + 4);
 }
 
 /// Draws the Roman and enemy fleets on their seas.
@@ -198,7 +200,7 @@ pub fn mapRun() i32 {
                 if (E.optionsMenu()) return 0;
                 redraw = true;
             },
-            'Q' => if (E.yesNo(E.dsStr(ds.STR_REALLY_QUIT_2))) return 0,
+            'Q' => if (E.yesNo(text_import.get_fixed_string(sttx.STR_REALLY_QUIT_2))) return 0,
             'M' => redraw = true,
             'E' => E.endTurn(), // 0x09BA
             'P' => E.provinceList(), // 0x69F0

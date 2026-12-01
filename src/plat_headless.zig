@@ -87,9 +87,9 @@ pub fn platInit(title: []const u8, rate: i32, cb: ?E.AudioCallback) bool {
     const o = sys.getenv("CENT_OUT");
     if (o) |out| {
         var p: E.Text(512) = .{};
-        s_rgb = sys.create(p.s(out).s(".rgb").z());
+        s_rgb = sys.create(p.append(out).append(".rgb").z());
         p = .{};
-        s_pcm = sys.create(p.s(out).s(".pcm").z());
+        s_pcm = sys.create(p.append(out).append(".pcm").z());
     }
     if (sys.getenv("CENT_KEY_AT")) |k| s_key_at = atol(k);
     if (sys.getenv("CENT_EXIT_AT")) |k| s_exit_at = atol(k);
@@ -170,7 +170,7 @@ pub fn platPresent() void {
     for (s_shots[0..s_nshots]) |*shot| {
         if (shot.* != s_tick and shot.* != @as(i64, s_tick) + 1) continue;
         var name: E.Text(32) = .{};
-        if (sys.create(name.s("shot_").d(shot.*).s(".ppm").z())) |f| {
+        if (sys.create(name.append("shot_").d(shot.*).append(".ppm").z())) |f| {
             const hdr = std.fmt.comptimePrint("P6\n{d} {d}\n255\n", .{ E.SCR_W, E.SCR_H });
             _ = sys.write(f, hdr);
             _ = sys.write(f, rgb);

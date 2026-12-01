@@ -9,6 +9,8 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const text_import = @import("text.zig");
+const sttx = @import("translations/static.zig");
 
 const ROMAN_HUNDREDS = 0x4F82; // string pointers for Roman numerals
 const ROMAN_TENS = 0x4F6E;
@@ -133,9 +135,9 @@ var s_roman: E.Text(24) = .{}; // DS:0xC072
 /// Formats n (0-999) as a Roman numeral.
 pub fn roman(n: u32) []const u8 { // root 0x675C -> DS:0xC072
     s_roman = .{};
-    if (n > ROMAN_MAX) return s_roman.s(E.dsStr(ds.STR_OOPS)).z();
-    return s_roman.s(strAt(ROMAN_HUNDREDS + 2 * (n / 100))).s(strAt(ROMAN_TENS + 2 * (n / 10 % 10)))
-        .s(strAt(ROMAN_ONES + 2 * (n % 10))).z();
+    if (n > ROMAN_MAX) return s_roman.append(text_import.get_fixed_string(sttx.STR_OOPS)).z();
+    return s_roman.append(strAt(ROMAN_HUNDREDS + 2 * (n / 100))).append(strAt(ROMAN_TENS + 2 * (n / 10 % 10)))
+        .append(strAt(ROMAN_ONES + 2 * (n % 10))).z();
 }
 
 /// Distance of a location to Rome (provinces and seas have separate tables).
@@ -200,8 +202,8 @@ pub fn assignCommander(i: i32) void { // root 0x4731
     E.dsW8(ds.LEG(i, ds.LG_COMMANDER), chosen);
     E.dsW8(ds.CMD(chosen, ds.CM_STATE), ds.CS_SERVING);
     var b: E.Text(160) = .{};
-    _ = b.s(strAt(ds.CMD(chosen, ds.CM_NAME))).s(E.dsStr(ds.STR_IS_ASSIGNED_TO_COMMAND))
-        .s(roman(leg8(i, ds.LG_NUMBER))).s(E.dsStr(ds.LEG(i, ds.LG_NAME)));
+    _ = b.append(strAt(ds.CMD(chosen, ds.CM_NAME))).append(text_import.get_fixed_string(sttx.STR_IS_ASSIGNED_TO_COMMAND))
+        .append(roman(leg8(i, ds.LG_NUMBER))).append(E.dsStr(ds.LEG(i, ds.LG_NAME)));
     E.messageBox(b.z());
 }
 
@@ -278,7 +280,7 @@ pub fn fleetRetreat(f: i32) void {
         if (flt8(f, ds.FL_LEGION) != ds.NONE) E.dsW8(ds.LEG(flt8(f, ds.FL_LEGION), ds.LG_LOCATION), @intCast(n));
         return;
     }
-    E.messageBox(E.dsStr(ds.STR_YOUR_FLEET_HAS_NOWHERE_TO));
+    E.messageBox(text_import.get_fixed_string(sttx.STR_YOUR_FLEET_HAS_NOWHERE_TO));
     E.setFleetStatus(f, .none);
     if (flt8(f, ds.FL_LEGION) != ds.NONE) legionDestroy(flt8(f, ds.FL_LEGION));
 }
@@ -299,8 +301,8 @@ fn revolt(p: i32) void {
     while (i < ds.N_LEGIONS) : (i += 1) {
         if (leg8(i, ds.LG_LOCATION) != p) continue;
         var b: E.Text(256) = .{};
-        _ = b.s(strAt(MSG_REBELLION_IN)).s(provName(p)).s(strAt(MSG_REBELLION_END))
-            .s(roman(leg8(i, ds.LG_NUMBER))).s(E.dsStr(ds.LEG(i, ds.LG_NAME))).s(strAt(MSG_MEETS_REBELS));
+        _ = b.append(strAt(MSG_REBELLION_IN)).append(provName(p)).append(strAt(MSG_REBELLION_END))
+            .append(roman(leg8(i, ds.LG_NUMBER))).append(E.dsStr(ds.LEG(i, ds.LG_NAME))).append(strAt(MSG_MEETS_REBELS));
         E.messageBox(b.z()); // "A Rebellion in ...!!"
         if (battleLand(p, i, ds.REBELS) != 0) {
             E.setProvStatus(p, .occupied);
@@ -313,10 +315,10 @@ fn revolt(p: i32) void {
     }
     var b: E.Text(256) = .{};
     if (prov8(p, ds.PV_REVOLT) == 0) {
-        _ = b.s(strAt(MSG_REVOLT_IN)).s(provName(p)).s(strAt(MSG_FAILS));
+        _ = b.append(strAt(MSG_REVOLT_IN)).append(provName(p)).append(strAt(MSG_FAILS));
     } else {
         reformFleets(p);
-        _ = b.s(strAt(MSG_REBELS_IN)).s(provName(p)).s(strAt(MSG_LOST_PROVINCE));
+        _ = b.append(strAt(MSG_REBELS_IN)).append(provName(p)).append(strAt(MSG_LOST_PROVINCE));
     }
     E.messageBox(b.z());
 }
@@ -377,9 +379,9 @@ fn spawnForeign() void { // root 0x4DD5
 /// Shows the "An army from ... invades ..." message before a battle.
 pub fn battleMessage(e: i32, loc: i32, num: i32, name: []const u8) void { // root 0x4BCC
     var b: E.Text(256) = .{};
-    _ = b.s(strAt(MSG_ARMY_FROM)).s(provName(E.dsU16(ds.ENM(e, ds.EN_HOME)))).s(strAt(MSG_INVADES))
-        .s(provName(loc)).s(strAt(MSG_NEWLINE)).s(roman(@bitCast(num))).s(name).s(strAt(MSG_MEETS_ENEMY))
-        .s(if (loc >= ds.FIRST_SEA) strAt(MSG_WAVES) else strAt(MSG_FIELD));
+    _ = b.append(strAt(MSG_ARMY_FROM)).append(provName(E.dsU16(ds.ENM(e, ds.EN_HOME)))).append(strAt(MSG_INVADES))
+        .append(provName(loc)).append(strAt(MSG_NEWLINE)).append(roman(@bitCast(num))).append(name).append(strAt(MSG_MEETS_ENEMY))
+        .append(if (loc >= ds.FIRST_SEA) strAt(MSG_WAVES) else strAt(MSG_FIELD));
     E.messageBox(b.z());
 }
 
@@ -448,7 +450,7 @@ fn enemyMove(e: i32) void { // root 0x4F47
     }
     if (to == ds.ITALIA and active(e) and E.provStatus(ds.ITALIA) != .free) {
         var b: E.Text(160) = .{};
-        _ = b.s(E.dsStr(ds.STR_THE_MARAUDING_ARMY_OF)).s(provName(E.dsU16(ds.ENM(e, ds.EN_HOME)))).s(E.dsStr(ds.STR_MEETS_THE_ROMAN_GARRISON));
+        _ = b.append(text_import.get_fixed_string(sttx.STR_THE_MARAUDING_ARMY_OF)).append(provName(E.dsU16(ds.ENM(e, ds.EN_HOME)))).append(text_import.get_fixed_string(sttx.STR_MEETS_THE_ROMAN_GARRISON));
         E.messageBox(b.z()); // "The Marauding Army of ... Meets the Roman Garrison"
         const cmd = leg8(G, ds.LG_COMMANDER);
         if (cmd == ds.NONE or E.dsU8(ds.CMD(cmd, ds.CM_STATE)) == ds.CS_SERVING) assignCommander(G);
@@ -526,7 +528,7 @@ fn gamesRequests() void {
     E.dsW8(ds.GAMES_CHANCE_ROME, u8of(addCap(s8(E.dsU8(ds.GAMES_CHANCE_ROME)), 5, 100)));
     E.dsW8(ds.GAMES_CHANCE_GOV, u8of(addCap(s8(E.dsU8(ds.GAMES_CHANCE_GOV)), 5, 100)));
     if (E.dsU16(ds.GAMES_WANTED_ROME) != 0) { // Rome wants games
-        if (E.provStatus(ds.ITALIA) == .citizens) E.messageBox(E.dsStr(ds.STR_THE_PEOPLE_OF_ROME_ARE_BORED));
+        if (E.provStatus(ds.ITALIA) == .citizens) E.messageBox(text_import.get_fixed_string(sttx.STR_THE_PEOPLE_OF_ROME_ARE_BORED));
         return;
     }
     if (E.dsU16(ds.GAMES_WANTED_GOV) == 0) return;
@@ -552,7 +554,7 @@ fn gamesRequests() void {
     }
     if (E.dsU8(ds.GAMES_GOVERNOR) != 0) {
         var b: E.Text(200) = .{};
-        _ = b.s(E.dsStr(ds.STR_THE_GOVERNOR_OF)).s(provName(s8(E.dsU8(ds.GAMES_GOVERNOR)))).s(E.dsStr(ds.STR_REQUESTS_THAT_GAMES_BE_HELD));
+        _ = b.append(text_import.get_fixed_string(sttx.STR_THE_GOVERNOR_OF)).append(provName(s8(E.dsU8(ds.GAMES_GOVERNOR)))).append(text_import.get_fixed_string(sttx.STR_REQUESTS_THAT_GAMES_BE_HELD));
         E.messageBox(b.z());
     } else E.dsW16(ds.GAMES_WANTED_GOV, 0);
 }
@@ -601,9 +603,9 @@ fn randomEvent(income: u32) void {
     if (ev <= EV_STORM_ANCHOR) {
         const lost = storm(@as(u32, if (ev == EV_STORM_AT_SEA) 10 else 0) + @as(u32, @intCast(E.rng(10))));
         if (lost == 0) return;
-        _ = b.s(strAt(MSG_STORMS)).s(strAt(if (ev == EV_STORM_AT_SEA) MSG_CAUGHT else MSG_AT_ANCHOR)).d(lost).s(strAt(MSG_SHIPS_LOST));
+        _ = b.append(strAt(MSG_STORMS)).append(strAt(if (ev == EV_STORM_AT_SEA) MSG_CAUGHT else MSG_AT_ANCHOR)).d(lost).append(strAt(MSG_SHIPS_LOST));
     } else if (ev == EV_PROMOTION) { // the name of the next rank
-        _ = b.s(strAt(EVENT_TEXTS + 2 * ev)).s(strAt(ds.RANK_NAMES + 2 + 2 * @as(u32, E.dsU8(ds.RANK)))).s(E.dsStr(ds.STR_PERIOD));
+        _ = b.append(strAt(EVENT_TEXTS + 2 * ev)).append(strAt(ds.RANK_NAMES + 2 + 2 * @as(u32, E.dsU8(ds.RANK)))).append(text_import.get_fixed_string(sttx.STR_PERIOD));
     } else if (ev == EV_DISEASE) { // plague: always legion 0's location (rng(0))
         var any = false;
         var i: i32 = 0;
@@ -620,8 +622,8 @@ fn randomEvent(income: u32) void {
                 E.dsW16(ds.LEG(i, ds.LG_INF), inf - inf / 10);
             }
         }
-        _ = b.s(strAt(MSG_DISEASE)).s(provName(loc)).s(strAt(MSG_TENTH_MAN));
-    } else _ = b.s(strAt(EVENT_TEXTS + 2 * ev));
+        _ = b.append(strAt(MSG_DISEASE)).append(provName(loc)).append(strAt(MSG_TENTH_MAN));
+    } else _ = b.append(strAt(EVENT_TEXTS + 2 * ev));
     prestige(s8(E.dsU8(EVENTS + 1 + 3 * ev)));
     const m = s8(E.dsU8(EVENTS + 2 + 3 * ev));
     var t: u32 = E.dsU16(ds.TALENTS);
@@ -762,7 +764,7 @@ pub fn gameOverCheck() bool {
         if (E.provStatus(p) != .free) any = true;
     }
     if (!any) {
-        E.messageBox(E.dsStr(ds.STR_SIC_TRANSIT_GLORIA_MUNDI));
+        E.messageBox(text_import.get_fixed_string(sttx.STR_SIC_TRANSIT_GLORIA_MUNDI));
         return true;
     }
     if (E.dsU8(ds.RANK) == RANK_CAESAR) { // ovl4 0xDF88: end summary

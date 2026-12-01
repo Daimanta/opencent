@@ -5,6 +5,8 @@ const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
 const sys = @import("sys.zig");
+const text_import = @import("text.zig");
+const sttx = @import("translations/static.zig");
 const G = E.gfx_vars;
 
 const SKY_COLOR = 0x17; // sky fill in MCGA
@@ -167,8 +169,8 @@ pub fn provinceList() void { // root 0x69F0
     E.gfxSaveRect(LIST_X0, top, LIST_X1, bottom);
     E.gfxBevelBox(ds.PANEL_COLOR, LIST_X0, top, LIST_X1, bottom);
     G.g_text_color = E.COL_WHITE;
-    E.textDrawCentered(E.dsStr(ds.STR_PROVINCE_LIST), E.SCR_W / 2, top + 6);
-    E.textDrawCentered(E.dsStr(E.dsU16(ds.CONTINUE_PROMPT)), E.SCR_W / 2, bottom - (lh + 2));
+    E.textDrawCentered(text_import.get_fixed_string(sttx.STR_PROVINCE_LIST), E.SCR_W / 2, top + 6);
+    E.textDrawCentered(text_import.get_fixed_string(E.dsU16(ds.CONTINUE_PROMPT)), E.SCR_W / 2, bottom - (lh + 2));
     G.g_text_color = E.COL_BLACK;
     var col: u32 = LIST_HEADERS;
     while (col < ds.STATUS_NAMES) : (col += 4) // column headers
@@ -227,16 +229,16 @@ pub fn provinceScene(p: i32) void { // root 0x70DE (+0x71DF)
         const up: u32 = @intCast(p);
         if (E.dsU8(SKY_CHANCE + up) <= r) {
             var sky: E.Text(16) = .{};
-            drawCbm(&a, sky.s("sky").d(rng(N_SKIES)).s(".cbm").z(), 0, 0);
+            drawCbm(&a, sky.append("sky").d(rng(N_SKIES)).append(".cbm").z(), 0, 0);
         }
         var bg: E.Text(16) = .{};
-        _ = bg.s("negbg");
+        _ = bg.append("negbg");
         bg.ch('A' +% E.dsU8(SCENE_LETTER + up));
-        drawCbm(&a, bg.s(".cbm").z(), 0, 0);
+        drawCbm(&a, bg.append(".cbm").z(), 0, 0);
         var fg: E.Text(16) = .{};
-        _ = fg.s("negfg");
+        _ = fg.append("negfg");
         fg.ch('@' +% @as(u8, @truncate(up)));
-        drawCbm(&a, fg.s(".cbm").z(), 0, SKY_H);
+        drawCbm(&a, fg.append(".cbm").z(), 0, SKY_H);
     }
     E.arcClose(&a);
     G.g_color = E.COL_BLACK; // 0x71DF: separator
@@ -256,8 +258,8 @@ fn rankPanel() void { // root 0x3510
     var b: E.Text(96) = .{};
     E.panel(RANK_PANEL_X, RANK_PANEL_Y);
     G.g_text_color = E.COL_BLACK;
-    _ = b.s(E.dsStr(ds.STR_RANK)).s(tableStr(ds.RANK_NAMES, E.dsU8(ds.RANK)))
-        .s(E.dsStr(ds.STR_TALENTS)).d(E.dsU16(ds.TALENTS));
+    _ = b.append(text_import.get_fixed_string(sttx.STR_RANK)).append(tableStr(ds.RANK_NAMES, E.dsU8(ds.RANK)))
+        .append(text_import.get_fixed_string(sttx.STR_TALENTS)).d(E.dsU16(ds.TALENTS));
     E.textDraw(b.z(), INFO_X, RANK_TEXT_Y);
 }
 
@@ -275,18 +277,18 @@ fn levelName() []const u8 {
 fn provInfo(p: i32) void { // root 0x6F30
     const m = provMorale(p);
     var b: E.Text(200) = .{};
-    _ = b.s(E.dsStr(ds.STR_THE_PEOPLE_ARE)).s(tableStr(ds.MORALE_NAMES, @intCast(m)));
+    _ = b.append(text_import.get_fixed_string(sttx.STR_THE_PEOPLE_ARE)).append(tableStr(ds.MORALE_NAMES, @intCast(m)));
     G.g_text_color = E.COL_BLACK;
     E.textDrawCentered(b.z(), INFO_CX, PEOPLE_Y);
     var i: E.Text(200) = .{};
-    _ = i.s(E.dsStr(ds.STR_STATUS)).s(tableStr(ds.STATUS_NAMES, @intFromEnum(E.provStatus(p))))
-        .s(E.dsStr(ds.STR_TRIBUTE)).d(E.dsU8(ds.PROV(p, ds.PV_LAST_TAX)))
-        .s(E.dsStr(ds.STR_MANPOWER)).d(E.dsU16(ds.PROV(p, ds.PV_MANPOWER)))
-        .s(E.dsStr(ds.STR_COURAGE)).s(tableStr(ds.COURAGE_NAMES, E.dsU8(ds.PROV(p, ds.PV_COURAGE)) / ds.LEVEL_STEP));
+    _ = i.append(text_import.get_fixed_string(sttx.STR_STATUS)).append(tableStr(ds.STATUS_NAMES, @intFromEnum(E.provStatus(p))))
+        .append(text_import.get_fixed_string(sttx.STR_TRIBUTE)).d(E.dsU8(ds.PROV(p, ds.PV_LAST_TAX)))
+        .append(text_import.get_fixed_string(sttx.STR_MANPOWER)).d(E.dsU16(ds.PROV(p, ds.PV_MANPOWER)))
+        .append(text_import.get_fixed_string(sttx.STR_COURAGE)).append(tableStr(ds.COURAGE_NAMES, E.dsU8(ds.PROV(p, ds.PV_COURAGE)) / ds.LEVEL_STEP));
     E.textDraw(i.z(), INFO_X, INFO_Y);
     E.gfxDrawPic(E.uiSprite2(m), FACE_X, FACE_Y);
     var l: E.Text(200) = .{};
-    E.textDrawCentered(l.s(levelName()).s(E.dsStr(ds.STR_LEVEL)).z(), INFO_CX, LEVEL_Y);
+    E.textDrawCentered(l.append(levelName()).append(text_import.get_fixed_string(sttx.STR_LEVEL)).z(), INFO_CX, LEVEL_Y);
 }
 
 /// Redraws a province screen's panels (after talents or status changed).
@@ -311,7 +313,7 @@ fn drawScreen(p: i32, title: []const u8) void {
 /// Placeholder message for features that are not ported yet.
 fn notPorted(what: []const u8) bool {
     var b: E.Text(160) = .{};
-    E.messageBox(b.s(what).s("\nis not part of the port yet.").z());
+    E.messageBox(b.append(what).append("\nis not part of the port yet.").z());
     return false;
 }
 
@@ -330,11 +332,11 @@ fn legionIn(p: i32) bool {
 /// suffer.
 fn plunder(p: i32, menu: u32) void {
     if (!legionIn(p)) {
-        E.messageBox(E.dsStr(ds.STR_YOU_MUST_HAVE_A_LEGION_THERE));
+        E.messageBox(text_import.get_fixed_string(sttx.STR_YOU_MUST_HAVE_A_LEGION_THERE));
         return;
     }
     E.dsW16(menu + ds.MENU_MODE, 0); // 0x5623: title mode
-    if (E.yesNo(E.dsStr(ds.STR_ARE_YOU_SURE))) {
+    if (E.yesNo(text_import.get_fixed_string(sttx.STR_ARE_YOU_SURE))) {
         const unrest = &E.dsMut(ds.PROV(p, ds.PV_UNREST))[0];
         const v: i32 = @as(i8, @bitCast(unrest.*));
         if (E.provStatus(p) == .occupied) {
@@ -351,12 +353,12 @@ fn plunder(p: i32, menu: u32) void {
         E.dsW16(ds.PLUNDER_TOTAL, @truncate(tot));
         E.dsW16(ds.PLUNDER_TOTAL + 2, @truncate(tot >> 16));
         if (w == 0) {
-            E.messageBox(E.dsStr(ds.STR_THERES_NOTHING_TO_PLUNDER));
+            E.messageBox(text_import.get_fixed_string(sttx.STR_THERES_NOTHING_TO_PLUNDER));
         } else {
             E.dsW8(ds.PROV(p, ds.PV_PROSPERITY), E.dsU8(ds.PROV(p, ds.PV_PROSPERITY)) >> 1);
             E.dsW8(ds.PROV(p, ds.PV_TREASURE), 0);
             var b: E.Text(160) = .{};
-            E.messageBox(b.s(E.dsStr(ds.STR_YOU_PLUNDER_THE_PROVINCE_FOR)).d(w).s(E.dsStr(ds.STR_TALENTS_THE_NATIVES_ARE)).z());
+            E.messageBox(b.append(text_import.get_fixed_string(sttx.STR_YOU_PLUNDER_THE_PROVINCE_FOR)).d(w).append(text_import.get_fixed_string(sttx.STR_TALENTS_THE_NATIVES_ARE)).z());
         }
         rankPanel();
         provInfo(p);
@@ -444,7 +446,7 @@ pub fn provinceScreen(p: i32) void {
     const items: u32 = E.dsU16(M + ds.MENU_ITEMS);
     var redraw = true;
     E.uiWaitRelease();
-    drawScreen(p, if (p != 0) provName(p) else E.dsStr(ds.STR_ROME));
+    drawScreen(p, if (p != 0) provName(p) else text_import.get_fixed_string(sttx.STR_ROME));
     while (!E.intro_vars.g_quit) {
         if (redraw) {
             if (p != 0) { // Build Fleet only on the coast (0x2A05)
@@ -486,7 +488,7 @@ pub fn provinceScreen(p: i32) void {
                 },
                 .legions => if (E.legionsMenu(p) != 0) break,
                 .tribute => tribute(p),
-                .games => if (E.romeGames()) drawScreen(0, E.dsStr(ds.STR_ROME)), // 0x3455: race or gladiators
+                .games => if (E.romeGames()) drawScreen(0, text_import.get_fixed_string(sttx.STR_ROME)), // 0x3455: race or gladiators
                 .build_fleet => buildFleet(p),
                 .tribute_policy => tributePolicy(),
                 _ => _ = notPorted(item),

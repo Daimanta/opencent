@@ -279,7 +279,7 @@ pub fn Text(comptime N: usize) type {
         const Self = @This();
 
         /// Appends a string.
-        pub fn s(self: *Self, str: []const u8) *Self {
+        pub fn append(self: *Self, str: []const u8) *Self {
             for (str) |b| self.ch(b);
             return self;
         }
@@ -293,7 +293,7 @@ pub fn Text(comptime N: usize) type {
         /// Appends a number in decimal (%d, %u, %ld).
         pub fn d(self: *Self, v: i64) *Self {
             var tmp: [24]u8 = undefined;
-            return self.s(std.fmt.bufPrint(&tmp, "{d}", .{v}) catch unreachable);
+            return self.append(std.fmt.bufPrint(&tmp, "{d}", .{v}) catch unreachable);
         }
         /// The string (valid while the Text lives).
         pub fn z(self: *Self) [:0]const u8 {

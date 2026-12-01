@@ -13,6 +13,9 @@ const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
 const sys = @import("sys.zig");
+const globals = @import("globals.zig");
+const text_import = @import("text.zig");
+const sttx = @import("translations/static.zig");
 
 const SAMPLE_RATE = 44100;
 
@@ -22,7 +25,7 @@ pub const TITLE = "OpenCent " ++ @import("build_options").version;
 /// True if dir contains the game data (OVL0.OVL).
 fn hasGame(dir: []const u8) bool {
     var path: E.Text(1200) = .{};
-    return sys.exists(path.s(dir).s("/OVL0.OVL").z());
+    return sys.exists(path.append(dir).append("/OVL0.OVL").z());
 }
 
 /// No folder given: the current folder, else the executable's folder and up to three folders
@@ -30,12 +33,12 @@ fn hasGame(dir: []const u8) bool {
 fn findGameDir(buf: *E.Text(1100)) ?[]const u8 {
     if (hasGame(".")) return ".";
     const base = E.platBasePath() orelse return null;
-    _ = buf.s(base);
+    _ = buf.append(base);
     for (0..4) |_| {
         if (hasGame(buf.buf[0..buf.len])) return buf.z();
         if (buf.len + 4 >= buf.buf.len) break;
         if (buf.len != 0 and buf.buf[buf.len - 1] != '/' and buf.buf[buf.len - 1] != '\\') buf.ch('/');
-        _ = buf.s("..");
+        _ = buf.append("..");
     }
     return null;
 }
@@ -57,8 +60,8 @@ fn atoi(s: []const u8) i32 {
 /// Entry point: finds the game data, sets up graphics, music and the window, then runs the intro
 /// and the map.
 pub fn main(init: std.process.Init) u8 {
-    sys.init(init.io, init.environ_map);
-    return run(init) catch {
+    globals.globals.init = init;
+    return run(globals.globals.init) catch {
         E.platError("out of memory");
         return 1;
     };
@@ -95,9 +98,9 @@ fn run(init: std.process.Init) !u8 {
     if (dir == null) dir = findGameDir(&dir_buf);
     if (dir == null or !E.dataInit(dir.?)) {
         var m: E.Text(1400) = .{};
-        _ = m.s("Cannot find the game data (OVL0.OVL) in ")
-            .s(dir orelse "this folder or the folders above the program")
-            .s(".\n\nusage: opencent GAME_DIR [--skip-intro] [--load N] [--scale N] [--fullscreen] [--no-aspect]");
+        _ = m.append("Cannot find the game data (OVL0.OVL) in ")
+            .append(dir orelse "this folder or the folders above the program")
+            .append(".\n\nusage: opencent GAME_DIR [--skip-intro] [--load N] [--scale N] [--fullscreen] [--no-aspect]");
         E.platError(m.z());
         return 1;
     }
@@ -106,7 +109,7 @@ fn run(init: std.process.Init) !u8 {
     var cent: E.Archive = undefined;
     if (!E.arcOpen(&cent, "CENT")) {
         var m: E.Text(1200) = .{};
-        E.platError(m.s("cannot open CENT.DIR/DAT in ").s(dir.?).z());
+        E.platError(m.append("cannot open CENT.DIR/DAT in ").append(dir.?).z());
         return 1;
     }
     const cmap = E.arcLoad(&cent, "cmap.bin"); // VGA DAC values, ovl1 0xB23A
@@ -127,13 +130,13 @@ fn run(init: std.process.Init) !u8 {
 
     if (load_slot >= 0) {
         var name: E.Text(16) = .{};
-        if (!E.gameLoadFile(name.d(load_slot).s(".CSV").z())) {
+        if (!E.gameLoadFile(name.d(load_slot).append(".CSV").z())) {
             var m: E.Text(48) = .{};
-            sys.err(m.s("could not load ").s(name.z()).s("\n").z());
+            sys.err(m.append("could not load ").append(name.z()).append("\n").z());
         }
     }
     _ = E.uiInit();
-    E.dsW16(ds.CONTINUE_PROMPT, ds.STR_CLICK_TO_CONTINUE); // mouse present, ovl1 0xB218
+    E.dsW16(ds.CONTINUE_PROMPT, sttx.STR_CLICK_TO_CONTINUE); // mouse present, ovl1 0xB218
     E.rngSeed();
     const run_part = sys.getenv("CENT_RUN"); // tests: start a part directly
     if (run_part != null and std.mem.eql(u8, run_part.?, "end_summary")) {

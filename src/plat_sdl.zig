@@ -61,7 +61,7 @@ fn audioThunk(ud: ?*anyopaque, stream: [*]u8, len: i32) callconv(.c) void {
 /// Shows "what: <SDL error>".
 fn sdlError(what: []const u8) void {
     var m: E.Text(300) = .{};
-    E.platError(m.s(what).s(std.mem.span(S.SDL_GetError())).z());
+    E.platError(m.append(what).append(std.mem.span(S.SDL_GetError())).z());
 }
 
 /// Opens the window, renderer, streaming texture and audio device; false on failure (with a
@@ -72,7 +72,7 @@ pub fn platInit(title: []const u8, rate: i32, cb: ?E.AudioCallback) bool {
         return false;
     }
     var t: E.Text(128) = .{};
-    s_win = S.SDL_CreateWindow(t.s(title).z(), S.WINDOWPOS_CENTERED, S.WINDOWPOS_CENTERED, E.SCR_W * s_scale, logicalH() * s_scale, S.WINDOW_RESIZABLE | (if (s_full) S.WINDOW_FULLSCREEN_DESKTOP else 0));
+    s_win = S.SDL_CreateWindow(t.append(title).z(), S.WINDOWPOS_CENTERED, S.WINDOWPOS_CENTERED, E.SCR_W * s_scale, logicalH() * s_scale, S.WINDOW_RESIZABLE | (if (s_full) S.WINDOW_FULLSCREEN_DESKTOP else 0));
     s_ren = S.SDL_CreateRenderer(s_win, -1, S.RENDERER_PRESENTVSYNC);
     if (s_win == null or s_ren == null) {
         sdlError("cannot open the window: ");
@@ -230,7 +230,7 @@ pub fn platError(msg: []const u8) void {
     sys.err(msg);
     sys.err("\n");
     var m: E.Text(1500) = .{};
-    _ = S.SDL_ShowSimpleMessageBox(S.MESSAGEBOX_ERROR, "Centurion", m.s(msg).z(), s_win);
+    _ = S.SDL_ShowSimpleMessageBox(S.MESSAGEBOX_ERROR, "Centurion", m.append(msg).z(), s_win);
 }
 
 /// The folder of the executable (from SDL; ends with a path separator, works before SDL_Init),

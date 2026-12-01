@@ -8,6 +8,8 @@ const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
 const sys = @import("sys.zig");
+const text_import = @import("text.zig");
+const sttx = @import("translations/static.zig");
 const G = E.gfx_vars;
 
 const SEA = 9;
@@ -493,7 +495,7 @@ fn hud() void { // 0xC745
     E.gfxFillRect(0x77, 0xC1, 0xC7, 0xC7);
     G.g_text_color = E.COL_BLACK;
     if (U8(SHOW_SHIPS) == 0) {
-        E.textDrawCentered(E.dsStr(ds.STR_MEN), E.SCR_CX, 0xC1);
+        E.textDrawCentered(text_import.get_fixed_string(sttx.STR_MEN), E.SCR_CX, 0xC1);
         num(U16(CREW(1)), 0xAE, 0xC1, false);
         num(U16(CREW(0)), 0x90, 0xC1, true);
     } else {
@@ -546,7 +548,7 @@ fn screen(r: i32, e: i32) void { // 0xBED7
     E.gfxFillRect(0, 0xBB, 0x13F, 0xC7);
     G.g_text_color = E.COL_BLACK;
     E.fontSelect(FONT_HUD);
-    E.textDrawCentered(E.dsStr(ds.STR_SHIPS_ARCHIVE), E.SCR_CX, 0xBB);
+    E.textDrawCentered(text_import.get_fixed_string(sttx.STR_SHIPS_ARCHIVE), E.SCR_CX, 0xBB);
     hud();
     shipCounts(r, e);
     drawShip(1);
@@ -993,7 +995,7 @@ fn wait0(ticks: u32) void {
 /// The sinking message: three string pointers joined.
 fn sinkMessage() void {
     var b: E.Text(400) = .{};
-    _ = b.s(E.dsStr(E.dsU16(SINK_MSG_1))).s(E.dsStr(E.dsU16(SINK_MSG_2))).s(E.dsStr(E.dsU16(SINK_MSG_3)));
+    _ = b.append(E.dsStr(E.dsU16(SINK_MSG_1))).append(E.dsStr(E.dsU16(SINK_MSG_2))).append(E.dsStr(E.dsU16(SINK_MSG_3)));
     E.messageBox(b.z());
 }
 
@@ -1336,14 +1338,14 @@ fn sinking(di: i32) void { // 0xD636
     var have = [2]bool{ false, false };
     var done = [2]bool{ false, false };
     var name: E.Text(8) = .{};
-    _ = name.s(E.dsStr(E.dsU16(SINK_SET_NAME)));
+    _ = name.append(E.dsStr(E.dsU16(SINK_SET_NAME)));
     s_sink = .{ NO_SET, NO_SET };
     s_sink_shared = false;
     if (di & 1 != 0) {
         name.buf[0] = E.dsU8(SINK_SET_LETTER + @as(u32, @intCast(U8(TYPE(1)))));
         if (!E.spritesLoad(&s_sink[1], &a, name.z())) {
             E.arcClose(&a);
-            return E.messageBox(E.dsStr(ds.STR_FAILED_TO_LOAD_HUMAN_SINKING));
+            return E.messageBox(text_import.get_fixed_string(sttx.STR_FAILED_TO_LOAD_HUMAN_SINKING));
         }
         have[1] = true;
         sharkStart(0, &rr, 0);
@@ -1356,7 +1358,7 @@ fn sinking(di: i32) void { // 0xD636
             name.buf[0] = E.dsU8(SINK_SET_LETTER + @as(u32, @intCast(U8(TYPE(0)))));
             if (!E.spritesLoad(&s_sink[0], &a, name.z())) {
                 E.arcClose(&a);
-                E.messageBox(E.dsStr(ds.STR_FAILED_TO_LOAD_COMPUTER));
+                E.messageBox(text_import.get_fixed_string(sttx.STR_FAILED_TO_LOAD_COMPUTER));
                 if (have[1]) E.spritesFree(&s_sink[1]);
                 return;
             }
@@ -1365,7 +1367,7 @@ fn sinking(di: i32) void { // 0xD636
         sharkStart(1, &er, 1);
     }
     s_shark = NO_SET;
-    _ = E.spritesLoad(&s_shark, &a, E.dsStr(ds.STR_SHARK));
+    _ = E.spritesLoad(&s_shark, &a, text_import.get_fixed_string(sttx.STR_SHARK));
     E.arcClose(&a);
     E.gfxTargetBg();
     if (have[1]) draw(&s_sink[1], 0, S16(SX(1)), S16(SY(1)));
@@ -1488,21 +1490,21 @@ fn loadAll() bool { // 0xBF79
     s_flag = NO_SET;
     s_ship_shared = false;
     if (E.arcOpen(&a, "NAVL")) {
-        if (E.arcLoad(&a, E.dsStr(ds.STR_GALLEYS_LZW))) |img| { // galleys.lzw: a raw MCGA picture
+        if (E.arcLoad(&a, text_import.get_fixed_string(sttx.STR_GALLEYS_LZW))) |img| { // galleys.lzw: a raw MCGA picture
             const m = @min(img.len, G.g_bg.len);
             @memcpy(G.g_bg[0..m], img[0..m]);
             sys.free(img);
         }
-        const oars1 = E.spritesLoad(&s_oars1, &a, E.dsStr(ds.STR_OARS1));
-        const oars2 = E.spritesLoad(&s_oars2, &a, E.dsStr(ds.STR_OARS2));
+        const oars1 = E.spritesLoad(&s_oars1, &a, text_import.get_fixed_string(sttx.STR_OARS1));
+        const oars2 = E.spritesLoad(&s_oars2, &a, text_import.get_fixed_string(sttx.STR_OARS2));
         ok = oars1 and oars2;
         E.arcClose(&a);
     }
     if (!E.arcOpen(&a, "MNAVAL")) return false;
     E.gfxTargetScreen();
     E.gfxCopyBg(0, 0, E.SCR_W - 1, E.SCR_H - 1);
-    ok = E.spritesLoad(&s_bombs, &a, E.dsStr(ds.STR_BOMBS)) and ok;
-    ok = E.spritesLoad(&s_smok, &a, E.dsStr(ds.STR_SMOK)) and ok;
+    ok = E.spritesLoad(&s_bombs, &a, text_import.get_fixed_string(sttx.STR_BOMBS)) and ok;
+    ok = E.spritesLoad(&s_smok, &a, text_import.get_fixed_string(sttx.STR_SMOK)) and ok;
     ok = E.spritesLoad(&s_ship[0], &a, E.dsStr(E.dsU16(SHIP_SETS + 2 * @as(u32, @intCast(U8(TYPE(0))))))) and ok;
     if (U8(TYPE(1)) != U8(TYPE(0))) {
         ok = E.spritesLoad(&s_ship[1], &a, E.dsStr(E.dsU16(SHIP_SETS + 2 * @as(u32, @intCast(U8(TYPE(1))))))) and ok;
@@ -1510,7 +1512,7 @@ fn loadAll() bool { // 0xBF79
         s_ship[1] = s_ship[0];
         s_ship_shared = true;
     }
-    s_col = E.arcLoad(&a, E.dsStr(ds.STR_COLLIDE_LZW));
+    s_col = E.arcLoad(&a, text_import.get_fixed_string(sttx.STR_COLLIDE_LZW));
     if (s_col != null) {
         var off: u32 = 0;
         for (&s_colo, 0..) |*o, k| {
@@ -1523,7 +1525,7 @@ fn loadAll() bool { // 0xBF79
         }
     }
     if (s_col == null) ok = false;
-    _ = E.spritesLoad(&s_flag, &a, E.dsStr(ds.STR_FLAG));
+    _ = E.spritesLoad(&s_flag, &a, text_import.get_fixed_string(sttx.STR_FLAG));
     E.arcClose(&a);
     E.musicPlay(SONG_NAVAL);
     if (!ok) freeAll();
@@ -1580,28 +1582,28 @@ fn title() void { // 0xC12E
 
 /// Fills in and shows the battle report (outcome, duel, both fleets).
 fn report(result: E.NavalResult, flag: i32, duel: i32) void { // 0xB633
-    const duel_msg = [4]u32{ ds.STR_EMPTY, ds.STR_THE_GODS_FROWN, ds.STR_NEPTUNE_AND_MARS_SMILE, ds.STR_SUCH_COMMANDERS };
-    W16(RPT_DUEL, if (duel >= 0 and duel < 4) duel_msg[@intCast(duel)] else ds.STR_EMPTY);
-    if (flag == 8) W16(RPT_DUEL, ds.STR_THE_ENEMY_ADMIRAL_FLEES);
+    const duel_msg = [4]u32{ sttx.STR_EMPTY, sttx.STR_THE_GODS_FROWN, sttx.STR_NEPTUNE_AND_MARS_SMILE, sttx.STR_SUCH_COMMANDERS };
+    W16(RPT_DUEL, if (duel >= 0 and duel < 4) duel_msg[@intCast(duel)] else sttx.STR_EMPTY);
+    if (flag == 8) W16(RPT_DUEL, sttx.STR_THE_ENEMY_ADMIRAL_FLEES);
     switch (result) {
         E.NavalResult{ .rome_sunk = true } => {
-            W16(RPT_OUTCOME, if (duel & 1 != 0) ds.STR_WITH_THE_SINKING_OF_THE_FLAGSHIP else ds.STR_ALAS_YOUR_SHIP_DUEL);
-            if (flag == 8) W16(RPT_OUTCOME, ds.STR_IN_SPITE_OF_COWARDLY_FLIGHT);
+            W16(RPT_OUTCOME, if (duel & 1 != 0) sttx.STR_WITH_THE_SINKING_OF_THE_FLAGSHIP else sttx.STR_ALAS_YOUR_SHIP_DUEL);
+            if (flag == 8) W16(RPT_OUTCOME, sttx.STR_IN_SPITE_OF_COWARDLY_FLIGHT);
         },
         E.NavalResult{ .enemy_gone = true } => {
             inc16(ds.FLEET_VICTORIES); // naval victories
-            W16(RPT_OUTCOME, if (duel & 1 != 0) ds.STR_IN_SPITE_OF_ADMIRALS_BATH else ds.STR_THE_ENEMY_FORCE_IS_DISHEARTENED);
-            if (flag == 8) W16(RPT_OUTCOME, ds.STR_THEIR_LEADERS_FLIGHT);
+            W16(RPT_OUTCOME, if (duel & 1 != 0) sttx.STR_IN_SPITE_OF_ADMIRALS_BATH else sttx.STR_THE_ENEMY_FORCE_IS_DISHEARTENED);
+            if (flag == 8) W16(RPT_OUTCOME, sttx.STR_THEIR_LEADERS_FLIGHT);
         },
-        E.NavalResult{ .rome_sunk = true, .enemy_gone = true } => W16(RPT_OUTCOME, ds.STR_THE_FLEETS_FIGHT_UNTIL_SUNSET),
-        E.NavalResult{ .retreat = true } => W16(RPT_OUTCOME, ds.STR_YOU_RETREAT_TO_SAFETY),
+        E.NavalResult{ .rome_sunk = true, .enemy_gone = true } => W16(RPT_OUTCOME, sttx.STR_THE_FLEETS_FIGHT_UNTIL_SUNSET),
+        E.NavalResult{ .retreat = true } => W16(RPT_OUTCOME, sttx.STR_YOU_RETREAT_TO_SAFETY),
         else => {},
     }
     clipBottom(0xC7);
     E.fontSelect(ds.FONT_MAIN);
     var b: E.Text(1024) = .{};
     var p: u32 = RPT_OUR_FLEET;
-    while (p < BEARING_TURN) : (p += 2) _ = b.s(E.dsStr(E.dsU16(p)));
+    while (p < BEARING_TURN) : (p += 2) _ = b.append(E.dsStr(E.dsU16(p)));
     E.messageBox(b.z());
 }
 
@@ -1715,7 +1717,7 @@ pub fn navalBattle(r: i32, e: i32) E.NavalResult {
             G.g_color = SEA;
             E.gfxFillRect(0, 0, 0x13F, 0xB9);
             E.fontSelect(ds.FONT_MAIN);
-            if (!E.yesNo(E.dsStr(ds.STR_TIDES_OF_BATTLE_REENGAGE))) break;
+            if (!E.yesNo(text_import.get_fixed_string(sttx.STR_TIDES_OF_BATTLE_REENGAGE))) break;
             flag = 0;
             reset();
             screen(r, e);

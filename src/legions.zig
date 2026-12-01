@@ -9,6 +9,8 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const text_import = @import("text.zig");
+const sttx = @import("translations/static.zig");
 const G = E.gfx_vars;
 
 const M_LEGION = 0x1C0A; // Raise / Strengthen / Move / Upgrade / Legion List / Continue
@@ -16,7 +18,7 @@ const M_TYPE = 0x1C1C; // "What type of Legion?"
 /// The items of M_LEGION.
 const LegionItem = enum(u8) { raise, strengthen, move, upgrade, list, @"continue", cancel = E.MENU_CANCEL, _ };
 const M_SELECT = 0x1B7E; // the local list as a menu (rows 1-3)
-const TITLE_LOCAL = ds.STR_LOCAL_LEGION_LIST;
+const TITLE_LOCAL = sttx.STR_LOCAL_LEGION_LIST;
 const SPR_TARGET = 3; // `init` frame 3 (DS:0xC10C): where a legion can move
 const MAX_LOCAL_ROWS = 3; // rows of the local list
 // list columns (root 0x3DB5)
@@ -133,7 +135,7 @@ fn localList(p: i32, title: u32) void { // root 0x3CAE
         E.gfxSaveRect(E.LIST_BAR_X0, 0, E.LIST_BAR_X1, s_y1);
         E.menuDraw(M_SELECT, .bevel);
         G.g_text_color = E.COL_BLACK;
-        E.textDraw(E.dsStr(ds.STR_INFANTRY_CAVALRY_COURAGE), HEADER_X, y);
+        E.textDraw(text_import.get_fixed_string(sttx.STR_INFANTRY_CAVALRY_COURAGE), HEADER_X, y);
         for (0..@intCast(n)) |k| {
             y += lh;
             legionRow(s_local[k], y, SHOW_COURAGE);
@@ -160,7 +162,7 @@ fn singleBar(i: i32) void { // root 0x3EA1: one legion above the map
     E.gfxSaveRect(E.LIST_BAR_X0, 0, E.LIST_BAR_X1, y1);
     E.gfxBevelBox(ds.PANEL_COLOR, E.LIST_BAR_X0, 0, E.LIST_BAR_X1, y1);
     G.g_text_color = E.COL_BLACK;
-    E.textDraw(E.dsStr(ds.STR_INFANTRY_CAVALRY_COURAGE), HEADER_X, E.LIST_TEXT_Y);
+    E.textDraw(text_import.get_fixed_string(sttx.STR_INFANTRY_CAVALRY_COURAGE), HEADER_X, E.LIST_TEXT_Y);
     legionRow(i, fh() + lead() + E.LIST_TEXT_Y, SHOW_COURAGE);
 }
 
@@ -172,7 +174,7 @@ fn selectLegion(p: i32, mode: i32) i32 {
     n = @min(n, MAX_LOCAL_ROWS);
     E.dsW8(M_SELECT + ds.MENU_COUNT, @intCast(n));
     if (n > 1 or E.legionStatus(s_local[0]) != .ready)
-        localList(p, if (s_ready != 0) ds.STR_SELECT_LEGION else 0);
+        localList(p, if (s_ready != 0) sttx.STR_SELECT_LEGION else 0);
     if (n > 1 and (s_ready != 0 or mode != 0)) {
         E.menuActivate(M_SELECT);
         while (r == ds.N_LEGIONS and !E.intro_vars.g_quit) {
@@ -180,14 +182,14 @@ fn selectLegion(p: i32, mode: i32) i32 {
             if (k == E.MENU_CANCEL) {
                 r = ds.NONE;
             } else if (E.legionStatus(s_local[@intCast(k)]) != .ready and mode == 0) {
-                E.messageBox(E.dsStr(ds.STR_LEGION_HAS_ALREADY_ACTED)); // already acted
+                E.messageBox(text_import.get_fixed_string(sttx.STR_LEGION_HAS_ALREADY_ACTED)); // already acted
             } else r = s_local[@intCast(k)];
         }
         E.menuDim(M_SELECT);
     } else {
         r = s_local[0];
         if (E.legionStatus(r) != .ready and mode == 0) {
-            E.messageBox(E.dsStr(if (n > 1) ds.STR_ALL_LEGIONS_HERE_HAVE_ACTED else ds.STR_LEGION_HAS_ALREADY_ACTED));
+            E.messageBox(E.dsStr(if (n > 1) sttx.STR_ALL_LEGIONS_HERE_HAVE_ACTED else sttx.STR_LEGION_HAS_ALREADY_ACTED));
             r = ds.NONE;
         }
     }
@@ -202,12 +204,12 @@ fn raiseLegion(t: ds.LegionType, p: i32) bool { // root 0x4390
     const mp: i32 = E.dsS16(ds.PROV(p, ds.PV_MANPOWER));
     var ok = false;
     if (mp < ds.MIN_RECRUITS) {
-        E.messageBox(E.dsStr(ds.STR_THERE_ARE_NOT_ENOUGH));
+        E.messageBox(text_import.get_fixed_string(sttx.STR_THERE_ARE_NOT_ENOUGH));
         return false;
     }
     const cost = E.dsU8(ds.RAISE_COST + ut);
     if (cost > E.dsU16(ds.TALENTS)) {
-        E.messageBox(E.dsStr(ds.STR_YOU_DO_NOT_HAVE_ENOUGH)); // not enough talents
+        E.messageBox(text_import.get_fixed_string(sttx.STR_YOU_DO_NOT_HAVE_ENOUGH)); // not enough talents
     } else {
         var inf: i32 = E.dsS16(ds.LEGION_MAX_INF + 2 * ut);
         var cav: i32 = E.dsS16(ds.LEGION_MAX_CAV + 2 * ut);
@@ -254,7 +256,7 @@ fn strengthen(i: i32, p: i32) void { // root 0x4539
     const full = maxi + maxc;
     const inf: u32 = leg16(i, ds.LG_INF);
     const cav: u32 = leg16(i, ds.LG_CAV);
-    if (inf == maxi and cav == maxc) return E.messageBox(E.dsStr(ds.STR_LEGION_IS_ALREADY_AT_FULL));
+    if (inf == maxi and cav == maxc) return E.messageBox(text_import.get_fixed_string(sttx.STR_LEGION_IS_ALREADY_AT_FULL));
     const cur: u32 = @as(u16, @truncate(inf + cav));
     const cost: u32 = E.dsU8(ds.RAISE_COST + t);
     const mp: u32 = E.dsU16(ds.PROV(p, ds.PV_MANPOWER));
@@ -284,24 +286,24 @@ fn strengthen(i: i32, p: i32) void { // root 0x4539
 /// Upgrade: infantry to cavalry (Tribune) or cavalry to a consular army (Consul).
 fn upgrade(i: i32, p: i32) void { // root 0x3F95
     var b: E.Text(96) = .{};
-    _ = b.s(E.dsStr(ds.LEG(i, ds.LG_NAME)));
+    _ = b.append(E.dsStr(ds.LEG(i, ds.LG_NAME)));
     const t = E.legionType(i);
     const rank = E.dsU8(ds.RANK);
     if (t == .army) {
-        E.messageBox(E.dsStr(ds.STR_CONSULAR_ARMIES_MAY_NOT_BE));
+        E.messageBox(text_import.get_fixed_string(sttx.STR_CONSULAR_ARMIES_MAY_NOT_BE));
     } else if (t == .infantry and rank < ds.RANK_TRIBUNE) {
-        E.messageBox(E.dsStr(ds.STR_YOU_CANNOT_COMMAND_A_CAVALRY));
+        E.messageBox(text_import.get_fixed_string(sttx.STR_YOU_CANNOT_COMMAND_A_CAVALRY));
     } else if (t == .cavalry and rank < ds.RANK_CONSUL) {
-        E.messageBox(E.dsStr(ds.STR_YOU_CANNOT_COMMAND_A_CONSULAR));
+        E.messageBox(text_import.get_fixed_string(sttx.STR_YOU_CANNOT_COMMAND_A_CONSULAR));
     } else if (t == .infantry or t == .cavalry) {
         const ut: u32 = @intFromEnum(t);
         const diff: u32 = @bitCast(@as(i32, E.dsU8(ds.RAISE_COST + 1 + ut)) - E.dsU8(ds.RAISE_COST + ut));
         if (diff > E.dsU16(ds.TALENTS)) {
-            E.messageBox(E.dsStr(ds.STR_YOU_DO_NOT_HAVE_ENOUGH));
+            E.messageBox(text_import.get_fixed_string(sttx.STR_YOU_DO_NOT_HAVE_ENOUGH));
         } else {
             E.dsW16(ds.TALENTS, @truncate(E.dsU16(ds.TALENTS) -% diff));
             E.setLegionType(i, if (t == .infantry) .cavalry else .army);
-            E.messageBox(b.s(E.dsStr(if (t == .infantry) ds.STR_HAS_BEEN_UPGRADED_TO_A else ds.STR_HAS_BEEN_UPGRADED_TO_A_CONSULAR)).z());
+            E.messageBox(b.append(E.dsStr(if (t == .infantry) sttx.STR_HAS_BEEN_UPGRADED_TO_A else sttx.STR_HAS_BEEN_UPGRADED_TO_A_CONSULAR)).z());
         }
     }
     E.provinceInfoRefresh(p);
@@ -321,11 +323,11 @@ pub fn legionListAll() void {
     E.gfxSaveRect(E.LIST_BAR_X0, top, E.LIST_BAR_X1, bottom);
     E.gfxBevelBox(ds.PANEL_COLOR, E.LIST_BAR_X0, top, E.LIST_BAR_X1, bottom);
     var b: E.Text(96) = .{};
-    _ = b.s(E.dsStr(ds.STR_COMPLETE_LEGION_LIST)).s(E.dsStr(E.dsU16(ds.CONTINUE_PROMPT)));
+    _ = b.append(text_import.get_fixed_string(sttx.STR_COMPLETE_LEGION_LIST)).append(E.dsStr(E.dsU16(ds.CONTINUE_PROMPT)));
     G.g_text_color = E.COL_WHITE;
     E.textDrawCentered(b.z(), E.SCR_W / 2, top + E.LIST_TEXT_Y);
     G.g_text_color = E.COL_BLACK;
-    E.textDraw(E.dsStr(ds.STR_INFANTRY_CAVALRY_LOCATION), HEADER_X, (h + 3) * 2 + top);
+    E.textDraw(text_import.get_fixed_string(sttx.STR_INFANTRY_CAVALRY_LOCATION), HEADER_X, (h + 3) * 2 + top);
     y += 2 * h;
     var i: i32 = 0;
     while (i < ds.N_LEGIONS) : (i += 1) {
@@ -360,7 +362,7 @@ fn board(loc: i32, i: i32, f: i32) bool { // root 0x3AE2
     const left = E.fleetLoad(f, i, &cav, &inf);
     if (left != 0) {
         var b: E.Text(160) = .{};
-        if (!E.yesNo(b.d(left).s(E.dsStr(ds.STR_LEGIONNAIRES_MUST_BE_LEFT)).z())) return false;
+        if (!E.yesNo(b.d(left).append(text_import.get_fixed_string(sttx.STR_LEGIONNAIRES_MUST_BE_LEFT)).z())) return false;
     }
     E.dsW16(ds.LEG(i, ds.LG_CAV), @truncate(cav));
     E.dsW16(ds.LEG(i, ds.LG_INF), @truncate(inf));
@@ -460,9 +462,9 @@ fn menuAndList(p: i32) void { // root 0x470E
 fn raiseMenu(p: i32) void {
     E.uiWaitRelease();
     _ = localLegions(p);
-    if (s_total == ds.N_LEGIONS) return E.messageBox(E.dsStr(ds.STR_ALL_LEGIONS_HAVE_BEEN_RAISED));
+    if (s_total == ds.N_LEGIONS) return E.messageBox(text_import.get_fixed_string(sttx.STR_ALL_LEGIONS_HAVE_BEEN_RAISED));
     if (E.dsU8(ds.LEGION_LIMIT + @as(u32, E.dsU8(ds.RANK))) <= s_total)
-        return E.messageBox(E.dsStr(ds.STR_NO_MORE_LEGIONS_AT_RANK));
+        return E.messageBox(text_import.get_fixed_string(sttx.STR_NO_MORE_LEGIONS_AT_RANK));
     E.menuDraw(M_TYPE, .panel);
     var done = false;
     while (!done and !E.intro_vars.g_quit) {
@@ -470,10 +472,10 @@ fn raiseMenu(p: i32) void {
         const t: ds.LegionType = if (k >= 0 and k <= @intFromEnum(ds.LegionType.army)) @enumFromInt(k) else .none;
         const rank = E.dsU8(ds.RANK);
         switch (t) {
-            .cavalry => if (rank < ds.RANK_TRIBUNE) E.messageBox(E.dsStr(ds.STR_YOU_CANNOT_COMMAND_A_CAVALRY)) else {
+            .cavalry => if (rank < ds.RANK_TRIBUNE) E.messageBox(text_import.get_fixed_string(sttx.STR_YOU_CANNOT_COMMAND_A_CAVALRY)) else {
                 done = raiseLegion(t, p);
             },
-            .army => if (rank < ds.RANK_CONSUL) E.messageBox(E.dsStr(ds.STR_YOU_CANNOT_COMMAND_A_CONSULAR)) else {
+            .army => if (rank < ds.RANK_CONSUL) E.messageBox(text_import.get_fixed_string(sttx.STR_YOU_CANNOT_COMMAND_A_CONSULAR)) else {
                 done = raiseLegion(t, p);
             },
             .infantry => done = raiseLegion(t, p),
