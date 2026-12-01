@@ -101,10 +101,10 @@ pub fn foreignProvince(p: i32) void {
     if (e < ds.N_LAND_ENEMIES) {
         _ = b.s(E.dsStr(ds.STR_MARAUDING_ARMY_OF)).s(provName(E.dsU16(ds.ENM(e, ds.EN_HOME)))).s(E.dsStr(ds.STR_IN));
     } else if (p >= ds.FIRST_SEA) {
-        var f: u32 = ds.FIRST_ENEMY_FLEET;
+        var f: i32 = ds.FIRST_ENEMY_FLEET;
         while (f < ds.N_FLEETS) : (f += 1) {
             if (E.dsU8(ds.FLT(f, ds.FL_STATUS)) != ds.NONE and E.dsU8(ds.FLT(f, ds.FL_SEA)) == p) {
-                _ = b.s(tableStr(ds.FLEET_NAMES, f)).s(E.dsStr(ds.STR_IN_2));
+                _ = b.s(tableStr(ds.FLEET_NAMES, @intCast(f))).s(E.dsStr(ds.STR_IN_2));
                 break;
             }
         }

@@ -137,7 +137,7 @@ var s_sets: [N_SPRITE_SETS]E.SpriteSet = @splat(.{}); // table DS:0x727E
 const Army = struct { home: u16 = 0, cav: u16 = 0, inf: u16 = 0, active: u16 = 0, eleph: u8 = 0, aggr: u8 = 0, courage: u8 = 0, pad: u8 = 0 };
 var A: Army = .{};
 
-fn unit(i: anytype) *Unit {
+fn unit(i: i32) *Unit {
     return &U[@intCast(i)];
 }
 /// Footprint of a unit type in grid cells: W width, H height.

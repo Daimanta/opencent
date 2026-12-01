@@ -409,11 +409,11 @@ pub const STR_FAILED_TO_LOAD_COMPUTER = 0x9995; // "Failed to Load Computer Sink
 pub const STR_SHARK = 0x99B5; // "shark"
 
 // ---- record and table addresses ----
-pub fn PROV(p: anytype, f: anytype) u32 { return PROVINCES +% 32 *% @as(u32, @intCast(p)) +% @as(u32, @intCast(f)); }
-pub fn LEG(i: anytype, f: anytype) u32 { return LEGIONS +% 20 *% @as(u32, @intCast(i)) +% @as(u32, @intCast(f)); }
-pub fn FLT(i: anytype, f: anytype) u32 { return FLEETS +% 12 *% @as(u32, @intCast(i)) +% @as(u32, @intCast(f)); }
-pub fn ENM(i: anytype, f: anytype) u32 { return ENEMIES +% 14 *% @as(u32, @intCast(i)) +% @as(u32, @intCast(f)); }
-pub fn CMD(c: anytype, f: anytype) u32 { return COMMANDERS +% 6 *% @as(u32, @intCast(c)) +% @as(u32, @intCast(f)); }
-pub fn LOC_X(l: anytype) u32 { return LOC_XY +% 4 *% @as(u32, @intCast(l)); }
-pub fn LOC_Y(l: anytype) u32 { return LOC_XY +% 2 +% 4 *% @as(u32, @intCast(l)); }
-pub fn NEIGHBOUR(l: anytype, k: anytype) u32 { return NEIGHBOURS +% 8 *% @as(u32, @intCast(l)) +% @as(u32, @intCast(k)); }
+pub fn PROV(p: i32, f: u32) u32 { return PROVINCES +% 32 *% @as(u32, @intCast(p)) +% @as(u32, @intCast(f)); }
+pub fn LEG(i: i32, f: u32) u32 { return LEGIONS +% 20 *% @as(u32, @intCast(i)) +% @as(u32, @intCast(f)); }
+pub fn FLT(i: i32, f: u32) u32 { return FLEETS +% 12 *% @as(u32, @intCast(i)) +% @as(u32, @intCast(f)); }
+pub fn ENM(i: i32, f: u32) u32 { return ENEMIES +% 14 *% @as(u32, @intCast(i)) +% @as(u32, @intCast(f)); }
+pub fn CMD(c: i32, f: u32) u32 { return COMMANDERS +% 6 *% @as(u32, @intCast(c)) +% @as(u32, @intCast(f)); }
+pub fn LOC_X(l: i32) u32 { return LOC_XY +% 4 *% @as(u32, @intCast(l)); }
+pub fn LOC_Y(l: i32) u32 { return LOC_XY +% 2 +% 4 *% @as(u32, @intCast(l)); }
+pub fn NEIGHBOUR(l: i32, k: usize) u32 { return NEIGHBOURS +% 8 *% @as(u32, @intCast(l)) +% @as(u32, @intCast(k)); }

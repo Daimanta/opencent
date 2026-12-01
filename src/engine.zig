@@ -129,12 +129,12 @@ pub const textDraw = gfx.textDraw;
 pub const textDrawCentered = gfx.textDrawCentered;
 pub const textBox = gfx.textBox;
 /// Sets the fill colour (g_color).
-pub inline fn setColor(col: anytype) void {
-    gfx.g_color = @truncate(@as(u32, @bitCast(@as(i32, col))));
+pub inline fn setColor(col: i32) void {
+    gfx.g_color = @truncate(@as(u32, @bitCast(col)));
 }
 /// Sets the text colour (g_text_color).
-pub inline fn setTextColor(col: anytype) void {
-    gfx.g_text_color = @truncate(@as(u32, @bitCast(@as(i32, col))));
+pub inline fn setTextColor(col: i32) void {
+    gfx.g_text_color = @truncate(@as(u32, @bitCast(col)));
 }
 
 // ---- music (music.zig) ----
@@ -258,15 +258,9 @@ pub fn Text(comptime N: usize) type {
 
         const Self = @This();
 
-        /// Appends a string: a slice, or a C string (`[*:0]const u8`; null appends nothing).
-        pub fn s(self: *Self, str: anytype) *Self {
-            const S = @TypeOf(str);
-            const slice: []const u8 = switch (@typeInfo(S)) {
-                .optional => if (str) |p| std.mem.span(p) else "",
-                .pointer => |info| if (info.size == .many) std.mem.span(str) else str,
-                else => @compileError("Text.s: not a string: " ++ @typeName(S)),
-            };
-            for (slice) |b| self.ch(b);
+        /// Appends a string.
+        pub fn s(self: *Self, str: []const u8) *Self {
+            for (str) |b| self.ch(b);
             return self;
         }
         /// Appends one character.
@@ -277,7 +271,7 @@ pub fn Text(comptime N: usize) type {
             }
         }
         /// Appends a number in decimal (%d, %u, %ld).
-        pub fn d(self: *Self, v: anytype) *Self {
+        pub fn d(self: *Self, v: i64) *Self {
             var tmp: [24]u8 = undefined;
             return self.s(std.fmt.bufPrint(&tmp, "{d}", .{v}) catch unreachable);
         }

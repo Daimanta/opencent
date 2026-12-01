@@ -122,7 +122,7 @@ fn oplWrite(reg: i32, val: i32) void {
 }
 
 /// int -> f64
-inline fn f(v: anytype) f64 {
+inline fn f(v: i32) f64 {
     return @floatFromInt(v);
 }
 

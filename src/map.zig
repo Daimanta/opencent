@@ -102,7 +102,7 @@ pub fn mapDraw() void { // root 0x496A
     G.g_bg = s_mapbg;
     var i: u32 = 0;
     while (i < ds.N_PROVINCES) : (i += 1) {
-        if (E.dsU8(ds.PROV(i, ds.PV_STATUS)) != 0)
+        if (E.dsU8(ds.PROV(@intCast(i), ds.PV_STATUS)) != 0)
             E.gfxFloodFill(E.dsS16(SEEDS + 4 * i), E.dsS16(SEEDS + 4 * i + 2), E.COL_ROMAN);
     }
     drawYear();

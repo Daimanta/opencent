@@ -59,11 +59,11 @@ const RANK_CAESAR = 8;
 const MAX_STATUS = 4; // promotion stops at citizens
 
 /// Truncations to the original's widths.
-inline fn u8of(v: anytype) u8 {
-    return @truncate(@as(u32, @bitCast(@as(i32, v))));
+inline fn u8of(v: i32) u8 {
+    return @truncate(@as(u32, @bitCast(v)));
 }
-inline fn u16of(v: anytype) u16 {
-    return @truncate(@as(u32, @bitCast(@as(i32, v))));
+inline fn u16of(v: i32) u16 {
+    return @truncate(@as(u32, @bitCast(v)));
 }
 inline fn s8(v: u8) i32 {
     return @as(i8, @bitCast(v));
@@ -659,7 +659,7 @@ pub fn endTurn() void {
     if (E.dsU16(ds.GAMES_WANTED_ROME) != 0) { // games demanded and not held
         E.dsW8(ds.PROV(ds.ITALIA, ds.PV_UNREST), u8of(addCap(s8(prov8(ds.ITALIA, ds.PV_UNREST)), 15, 100)));
     } else if (E.dsU16(ds.GAMES_WANTED_GOV) != 0) {
-        const a = ds.PROV(@as(u32, @bitCast(s8(E.dsU8(ds.GAMES_GOVERNOR)))), ds.PV_UNREST);
+        const a = ds.PROV(s8(E.dsU8(ds.GAMES_GOVERNOR)), ds.PV_UNREST);
         E.dsW8(a, u8of(addCap(s8(E.dsU8(a)), 15, 100)));
     }
     var i: i32 = 0;

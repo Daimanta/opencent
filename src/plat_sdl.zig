@@ -61,7 +61,7 @@ fn audioThunk(ud: ?*anyopaque, stream: [*]u8, len: i32) callconv(.c) void {
 /// Shows "what: <SDL error>".
 fn sdlError(what: []const u8) void {
     var m: E.Text(300) = .{};
-    E.platError(m.s(what).s(S.SDL_GetError()).z());
+    E.platError(m.s(what).s(std.mem.span(S.SDL_GetError())).z());
 }
 
 /// Opens the window, renderer, streaming texture and audio device; false on failure (with a

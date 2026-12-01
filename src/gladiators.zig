@@ -9,7 +9,7 @@ const ds = @import("ds.zig");
 const G = E.gfx_vars;
 
 /// DGROUP address of field f of gladiator i (10-byte records).
-fn GL(i: anytype, f: u32) u32 {
+fn GL(i: i32, f: u32) u32 {
     return 0x7E3E +% 10 *% @as(u32, @intCast(i)) +% f;
 }
 const GL_NAME = 0; // +0 name +2 number +3 won +4 lost +5 status +6 style +7 kind +8 level

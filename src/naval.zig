@@ -13,111 +13,111 @@ const G = E.gfx_vars;
 const SEA = 9;
 
 /// Per-ship battle variables (i = 0 the enemy, 1 Rome).
-fn at(base: u32, i: anytype, size: u32) u32 {
-    return base +% size *% @as(u32, @bitCast(@as(i32, @intCast(i))));
+fn at(base: u32, i: i32, size: u32) u32 {
+    return base +% size *% @as(u32, @bitCast(i));
 }
-fn COUR(i: anytype) u32 {
+fn COUR(i: i32) u32 {
     return at(0xC36E, i, 1);
 }
-fn BEAR(i: anytype) u32 { // direction to the other ship
+fn BEAR(i: i32) u32 { // direction to the other ship
     return at(0xC370, i, 1);
 }
-fn SX(i: anytype) u32 {
+fn SX(i: i32) u32 {
     return at(0xC372, i, 4);
 }
-fn SY(i: anytype) u32 {
+fn SY(i: i32) u32 {
     return at(0xC374, i, 4);
 }
-fn TYPE(i: anytype) u32 {
+fn TYPE(i: i32) u32 {
     return at(0xC37A, i, 1);
 }
-fn CREW(i: anytype) u32 {
+fn CREW(i: i32) u32 {
     return at(0xC384, i, 2);
 }
 const DIST = 0xC388;
 const FRONT = 0xC38A;
-fn HEAD(i: anytype) u32 {
+fn HEAD(i: i32) u32 {
     return at(0xC38E, i, 1);
 }
-fn SPD(i: anytype) u32 {
+fn SPD(i: i32) u32 {
     return at(0xC390, i, 1);
 }
-fn SET(i: anytype) u32 {
+fn SET(i: i32) u32 {
     return at(0xC392, i, 1);
 }
-fn HULL(i: anytype) u32 {
+fn HULL(i: i32) u32 {
     return at(0xC394, i, 1);
 }
-fn OAR(i: anytype) u32 {
+fn OAR(i: i32) u32 {
     return at(0xC396, i, 1);
 }
-fn BOMB(i: anytype) u32 {
+fn BOMB(i: i32) u32 {
     return at(0xC398, i, 1);
 }
-fn SREQ(i: anytype) u32 {
+fn SREQ(i: i32) u32 {
     return at(0xC39A, i, 1);
 }
-fn TREQ(i: anytype) u32 {
+fn TREQ(i: i32) u32 {
     return at(0xC39C, i, 1);
 }
-fn XF(i: anytype) u32 {
+fn XF(i: i32) u32 {
     return at(0xC39E, i, 4);
 }
-fn YF(i: anytype) u32 {
+fn YF(i: i32) u32 {
     return at(0xC3A0, i, 4);
 }
-fn SMOKE(i: anytype) u32 {
+fn SMOKE(i: i32) u32 {
     return at(0xC3A6, i, 1);
 }
-fn GRAP(i: anytype) u32 {
+fn GRAP(i: i32) u32 {
     return at(0xC3B0, i, 1);
 }
-fn FIRE(i: anytype) u32 {
+fn FIRE(i: i32) u32 {
     return at(0xC3C2, i, 1);
 }
-fn FRNG(i: anytype) u32 {
+fn FRNG(i: i32) u32 {
     return at(0xC3C4, i, 2);
 }
-fn BRNG(i: anytype) u32 {
+fn BRNG(i: i32) u32 {
     return at(0xC3C8, i, 2);
 }
-fn BHEAD(i: anytype) u32 {
+fn BHEAD(i: i32) u32 {
     return at(0xC3CC, i, 1);
 }
-fn FHEAD(i: anytype) u32 {
+fn FHEAD(i: i32) u32 {
     return at(0xC3CE, i, 1);
 }
-fn BX(i: anytype) u32 {
+fn BX(i: i32) u32 {
     return at(0xC3D0, i, 4);
 }
-fn BY(i: anytype) u32 {
+fn BY(i: i32) u32 {
     return at(0xC3D2, i, 4);
 }
-fn FX(i: anytype) u32 {
+fn FX(i: i32) u32 {
     return at(0xC3D8, i, 4);
 }
-fn FY(i: anytype) u32 {
+fn FY(i: i32) u32 {
     return at(0xC3DA, i, 4);
 }
-fn BXF(i: anytype) u32 {
+fn BXF(i: i32) u32 {
     return at(0xC3E0, i, 4);
 }
-fn BYF(i: anytype) u32 {
+fn BYF(i: i32) u32 {
     return at(0xC3E2, i, 4);
 }
-fn FXF(i: anytype) u32 {
+fn FXF(i: i32) u32 {
     return at(0xC3E8, i, 4);
 }
-fn FYF(i: anytype) u32 {
+fn FYF(i: i32) u32 {
     return at(0xC3EA, i, 4);
 }
-fn RECT(i: anytype) u32 {
+fn RECT(i: i32) u32 {
     return at(0xC3F0, i, 8);
 }
-fn BANIM(i: anytype) u32 {
+fn BANIM(i: i32) u32 {
     return at(0x98BE, i, 1);
 }
-fn SMKF(i: anytype) u32 {
+fn SMKF(i: i32) u32 {
     return at(0x98E0, i, 1);
 }
 const ENEMY_SHIP = 0; // ship 0 is the enemy flagship, 1 ours

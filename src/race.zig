@@ -12,28 +12,28 @@ const G = E.gfx_vars;
 const BACK = 0x11; // track colour in MCGA ([bp-0xA] of 0xC30E)
 
 /// Chariot record field f of chariot i.
-fn CH(i: anytype, f: u32) u32 {
+fn CH(i: i32, f: u32) u32 {
     return 0xC2BE +% 0x12 *% @as(u32, @bitCast(@as(i32, @intCast(i)))) +% f;
 }
 /// Per-chariot variables: track index at the start of the frame, track index 0..0x16F,
 /// finishing frame (0xFFFF), last horse regeneration, x across the track (lane = x >> 4),
 /// screen y.
-fn PREV(i: anytype) u32 {
+fn PREV(i: i32) u32 {
     return 0xC30A +% 4 *% @as(u32, @intCast(i));
 }
-fn POS(i: anytype) u32 {
+fn POS(i: i32) u32 {
     return 0xC30C +% 4 *% @as(u32, @intCast(i));
 }
-fn FIN(i: anytype) u32 {
+fn FIN(i: i32) u32 {
     return 0xC31A +% 2 *% @as(u32, @intCast(i));
 }
-fn WHIPT(i: anytype) u32 {
+fn WHIPT(i: i32) u32 {
     return 0xC324 +% 2 *% @as(u32, @intCast(i));
 }
-fn LAT(i: anytype) u32 {
+fn LAT(i: i32) u32 {
     return 0xC334 +% 4 *% @as(u32, @intCast(i));
 }
-fn SY(i: anytype) u32 {
+fn SY(i: i32) u32 {
     return 0xC336 +% 4 *% @as(u32, @intCast(i));
 }
 const FRAME = 0xC322; // frame counter
@@ -155,7 +155,7 @@ const MOUSE_HOME_X = 0xA0; // mouse steering re-centres here
 const MOUSE_HOME_Y = 0x64;
 const PROVINCE_UNREST_0 = 0x527E; // province 0's unrest (PROVINCES + PV_UNREST)
 /// Neighbour slot s (D611: 2 bytes per probe).
-fn NB(s: anytype) u32 {
+fn NB(s: i32) u32 {
     return 0xC344 +% 2 *% @as(u32, @intCast(s));
 }
 
@@ -402,8 +402,8 @@ fn neighbours(i: i32) void { // 0xD611
     var b: [N_CHARIOTS]Rect4 = undefined;
     for (0..12) |k| W8(NB(0) + @as(u32, @intCast(k)), 0);
     for (0..N_CHARIOTS) |j| {
-        a[j] = rectAt(PROBE_FRONT, S16(LAT(j)), S16(SY(j)));
-        b[j] = rectAt(PROBE_SIDE, S16(LAT(j)), S16(SY(j)));
+        a[j] = rectAt(PROBE_FRONT, S16(LAT(@intCast(j))), S16(SY(@intCast(j))));
+        b[j] = rectAt(PROBE_SIDE, S16(LAT(@intCast(j))), S16(SY(@intCast(j))));
     }
     var s: u32 = 0;
     while (s < 6) : (s += 1) {
@@ -459,8 +459,8 @@ fn bump(a: i32, b: i32, chariot: bool) void { // 0xB9F9: a's type decides
 /// Handles a bump with the chariot found in a neighbour slot.
 fn bumpSlot(i: i32, slot: u32) void { // 0xB9A7
     if (!active(i)) return;
-    var v = U8(NB(slot));
-    const w = U8(NB(slot) + 1);
+    var v = U8(NB(@intCast(slot)));
+    const w = U8(NB(@intCast(slot)) + 1);
     if (w & 0x20 != 0 and v & 0x10 != 0) v = w;
     bump(i, v & 15, v & 0x20 != 0);
 }
@@ -468,8 +468,8 @@ fn bumpSlot(i: i32, slot: u32) void { // 0xB9A7
 /// Leans into a neighbouring chariot to push it aside.
 fn lean(i: i32, slot: u32) void { // 0xB8EC
     if (!active(i)) return;
-    var v = U8(NB(slot));
-    const w = U8(NB(slot) + 1);
+    var v = U8(NB(@intCast(slot)));
+    const w = U8(NB(@intCast(slot)) + 1);
     if (w & 0x10 != 0 and v & 0x20 != 0) v = w;
     if (v & 0x20 != 0) return hurtChariot(v & 15, 1);
     if (v & 0x10 == 0) return;
@@ -556,7 +556,7 @@ fn wrecked(i: i32) void { // 0xB6FB
         }
     } else if (i == PLAYER) {
         if (U16(AI_VISIBLE) == 0) {
-            for (0..N_CHARIOTS) |j| W16(CH(j, CF_ACTIVE), 0);
+            for (0..N_CHARIOTS) |j| W16(CH(@intCast(j), CF_ACTIVE), 0);
             W16(nx(nx(nx(obj(3)))) + N_VIS, 0);
             crashScene();
             return;
@@ -640,7 +640,7 @@ fn moveAndDraw() void { // 0xB1C0
     G.g_color = BACK;
     E.gfxTargetBg();
     E.gfxFillRect(0, VIEW_Y0, E.SCR_W - 1, VIEW_Y1);
-    for (0..N_CHARIOTS) |i| W16(PREV(i), U16(POS(i)));
+    for (0..N_CHARIOTS) |i| W16(PREV(@intCast(i)), U16(POS(@intCast(i))));
     E.gfxSetClip(0, VIEW_Y0, E.SCR_W - 1, VIEW_Y1);
     specks(true);
     var i: i32 = 0;
@@ -1257,7 +1257,7 @@ fn victory(kind: i32) void { // 0xBF9A
         for (0..10) |i| ty[i] = E.rng(3);
     } else {
         E.musicPlay(2);
-        for (0..N_CHARIOTS) |i| ty[i] = U8(CH(i, CF_TYPE));
+        for (0..N_CHARIOTS) |i| ty[i] = U8(CH(@intCast(i), CF_TYPE));
     }
     for (0..n) |i| {
         x[i] = 0x14B + 0x5A * @as(i32, @intCast(i));
@@ -1357,8 +1357,8 @@ fn buildTrack() void { // 0xCC16
     }
     while (n < TRACK_LEN) put(&n, -1, -1);
     for (0..N_CHARIOTS) |i| {
-        W16(PREV(i), 0xDC);
-        W16(POS(i), 0xDC);
+        W16(PREV(@intCast(i)), 0xDC);
+        W16(POS(@intCast(i)), 0xDC);
     }
 }
 
