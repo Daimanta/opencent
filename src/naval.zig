@@ -10,6 +10,7 @@ const ds = @import("ds.zig");
 const sys = @import("sys.zig");
 const text_import = @import("text.zig");
 const sttx = @import("translations/static.zig");
+const data_import = @import("data.zig");
 const G = E.gfx_vars;
 
 const SEA = 9;
@@ -1611,7 +1612,8 @@ fn report(result: E.NavalResult, flag: i32, duel: i32) void { // 0xB633
 
 /// The fleets' courage: the legion's / army's on board, or the home province's.
 fn provinceCourage(f: i32) i32 {
-    return U8(ds.PROV(U8(ds.FLT(f, ds.FL_HOME)), ds.PV_COURAGE));
+    const fleet_home = U8(ds.FLT(f, ds.FL_HOME));
+    return data_import.get_province(fleet_home).courage;
 }
 
 /// A naval battle (overlay 5) between Roman fleet r and enemy fleet e; returns the outcome

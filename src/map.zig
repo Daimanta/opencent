@@ -5,6 +5,7 @@ const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
 const text_import = @import("text.zig");
+const data_import = @import("data.zig");
 const sttx = @import("translations/static.zig");
 const G = E.gfx_vars;
 
@@ -104,7 +105,7 @@ pub fn mapDraw() void { // root 0x496A
     G.g_bg = s_mapbg;
     var i: u32 = 0;
     while (i < ds.N_PROVINCES) : (i += 1) {
-        if (E.provStatus(@intCast(i)) != .free)
+        if (data_import.get_province(@intCast(i)).get_province_status() != .free)
             E.gfxFloodFill(E.dsS16(SEEDS + 4 * i), E.dsS16(SEEDS + 4 * i + 2), E.COL_ROMAN);
     }
     drawYear();
@@ -154,7 +155,7 @@ fn inRect(r: u32, x: i32, y: i32) bool {
 fn click(in: E.Input, mx: i32, my: i32) void {
     const p = provinceAt(mx, my);
     if (p < ds.FIRST_SEA) {
-        if (E.provStatus(p) != .free) {
+        if (data_import.get_province(p).get_province_status() != .free) {
             E.dsW8(ds.CUR_PROVINCE, @intCast(p));
             if (in == .left) {
                 E.musicStop();

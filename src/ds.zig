@@ -2,6 +2,8 @@
 //! (records and their fields, counts and ids, scalars, tables, and every string the port uses,
 //! named after its text).
 
+pub const std = @import("std");
+
 pub const DGROUP_SIZE = 0x10000; // the whole 64 KB data segment
 pub const NONE = 0xFF; // empty record / no legion, fleet, commander
 pub const FLAG_ON = 0xFFFF; // the game's 16-bit "true" (flags, visibility, redraw)
@@ -46,31 +48,7 @@ pub const SCREEN_FILL = 0x74; // the value of DS:0x6344 (MCGA): lower part of pr
 pub const PANEL_COLOR = 0x1A; // the value of DS:0x6346 (MCGA): panel background
 pub const ERASE_COLOR = 0x10C; // the value of DS:0x6348 (MCGA): fg 12 via LUT 1 = panel colour
 pub const PROVINCES = 0x526C;
-pub const PV_INF_MAX = 0x00; // u16 native infantry regrows up to this
-pub const PV_CAV_MAX = 0x02; // u16 native cavalry maximum
-pub const PV_INF = 0x04; // u16 native (or rebel) infantry
-pub const PV_CAV = 0x06; // u16 native cavalry
-pub const PV_MANPOWER = 0x08; // u16
-pub const PV_POPULATION = 0x0A; // u16, caps the manpower
-pub const PV_WEALTH = 0x0C; // u8 this year's wealth = PV_PROSPERITY * status / 4
-pub const PV_TERRAIN = 0x0D; // u8 battle terrain (1 = desert)
-pub const PV_COURAGE = 0x0E; // u8
-pub const PV_AGGRESSION = 0x0F; // u8
-pub const PV_ELEPHANTS = 0x10; // u8
-pub const PV_MORALE_BASE = 0x11; // s8 morale = (base + loyalty - unrest) / 25
-pub const PV_UNREST = 0x12; // s8
-pub const PV_PROSPERITY = 0x13; // u8 halved by plundering
-pub const PV_LOYALTY = 0x14; // s8
-pub const PV_LAST_TAX = 0x15; // u8
-pub const PV_TRIBUTE = 0x16; // u8 Tribute policy
-pub const PV_TRIBUTE_MAX = 0x17; // u8 Tribute: highest policy the province accepts
-pub const PV_TREASURE = 0x18; // u8 what plundering yields
-pub const PV_STATUS = 0x19; // u8 ProvinceStatus
-pub const PV_FORMATION = 0x1A; // u8 enemy battle formation style
-pub const PV_REVOLT = 0x1B; // u8 nonzero = in revolt (0xFF)
-pub const PV_LEGION_NO = 0x1C; // u8 number of the last legion raised here
-pub const PV_YEARS = 0x1D; // u8 years under the current status
-pub const PV_DIST_ROME = 0x1E; // u8 distance to Rome (seas: SEA_DIST_ROME)
+
 pub const LEGIONS = 0x1918;
 pub const LG_NAME = 0x00; // 6-byte string, " Ital" ...
 pub const LG_INF = 0x06; // u16
@@ -212,8 +190,58 @@ pub const SHIP_TYPE_SIZE = 14;
 pub const SHIP_COST_OFF = 0x0D;
 pub const MENU_UNIT_LIST = 0x1B7E; // the local legion / fleet list as a menu (rows 1-3)
 
+pub const province_struct = packed struct {
+    infantry_max: u16, // native infantry regrows up to this
+    cavalry_max: u16, // native cavalry maximum
+    native_infantry: u16, // native (or rebel) infantry
+    native_cavalry: u16, //native cavalry
+    manpower: u16, // current manpower
+    population: u16, // caps the manpower
+    wealth: u8, // this year's wealth = PV_PROSPERITY * status / 4
+    terrain: u8, // battle terrain (1 = desert)
+    courage: u8, // courage level
+    aggression: u8, // agression level
+    elephants: u8, // generated armies have elephants
+    morale_base: i8, // morale = (base + loyalty - unrest) / 25
+    unrest: i8, // unrest value
+    prosperity: u8, // halved by plundering
+    loyalty: i8, // loyalty value
+    last_tax: u8, // last tax received
+    tribute: u8, // Tribute
+    tribute_max: u8, // Tribute: highest policy the province accepts
+    treasure: u8, // what plundering yields
+    status: u8, // ProvinceStatus
+    formation: u8, // enemy battle formation style
+    revolt: u8, // nonzero = in revolt (0xFF)
+    legion_no: u8, // number of the legion
+    years: u8, // years since last state
+    dist_rome: u8, // distance to rome
+    _padding: u8, // for reading effectively
+
+    pub fn get_province_status(self: *const @This()) ProvinceStatus {
+        return @enumFromInt(self.status);
+    }
+
+    pub fn set_province_status(self: *@This(), status: ProvinceStatus) void {
+        self.status = @intFromEnum(status);
+    }
+
+    pub fn get_morale(self: *@This()) i32 {
+        const v = @divTrunc(self.morale_base + self.loyalty - self.unrest, LEVEL_STEP);
+        return std.math.clamp(v, 0, MORALE_CONTENT);
+    }
+
+    pub fn get_tribute(self: *const @This()) Tribute {
+        return @enumFromInt(self.tribute);
+    }
+
+    pub fn set_tribute(self: *@This(), tribute: Tribute) void {
+        self.tribute = @intFromEnum(tribute);
+    }
+};
+
+
 // ---- record and table addresses ----
-pub fn PROV(p: i32, f: u32) u32 { return PROVINCES +% 32 *% @as(u32, @intCast(p)) +% @as(u32, @intCast(f)); }
 pub fn LEG(i: i32, f: u32) u32 { return LEGIONS +% 20 *% @as(u32, @intCast(i)) +% @as(u32, @intCast(f)); }
 pub fn FLT(i: i32, f: u32) u32 { return FLEETS +% 12 *% @as(u32, @intCast(i)) +% @as(u32, @intCast(f)); }
 pub fn ENM(i: i32, f: u32) u32 { return ENEMIES +% 14 *% @as(u32, @intCast(i)) +% @as(u32, @intCast(f)); }

@@ -10,6 +10,7 @@ const sys = @import("sys.zig");
 const text_import = @import("text.zig");
 const sttx = @import("translations/static.zig");
 const G = E.gfx_vars;
+const data_import = @import("data.zig");
 
 const GRID = 48;
 const ORD_NONE = 0x80; // empty order
@@ -691,7 +692,7 @@ fn drawCbm(a: *const E.Archive, name: []const u8) void {
 /// Loads the battlefield picture for a province's terrain and the unit sprite sets.
 fn loadField(loc: i32) bool { // 0xBBC7
     var a: E.Archive = undefined;
-    s_terrain = E.dsU8(ds.PROV(loc, ds.PV_TERRAIN));
+    s_terrain = data_import.get_province(loc).terrain;
     if (!E.arcOpen(&a, "BATL")) return false;
     @memset(&s_field, 0);
     const old = G.g_dst;
@@ -933,7 +934,7 @@ fn setup(loc: i32, legion: i32) bool { // 0xBE6C
     E.gfxSaveRect(0, 0, E.SCR_W - 1, E.SCR_H - 1);
     E.menuDraw(M_FORMATION, .bevel); // "Choose Formation"
     if (!makeArmies(legion)) return false;
-    const style: i32 = E.dsU8(ds.PROV(A.home, ds.PV_FORMATION));
+    const style: i32 = data_import.get_province(A.home).formation;
     const size: i32 = (@as(i32, E.dsU16(ENEMY_UNITS)) - 2) >> 2;
     const row: u32 = @bitCast((style * 4 + size) * 5);
     s_efor = pickPct(ENEMY_FORMATION_PCT +% row, E.rng(100));
@@ -1448,14 +1449,16 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
         const cr = E.dsU8(ds.LEG(legion, ds.LG_COURAGE));
         E.dsW8(ds.LEG(legion, ds.LG_COURAGE), if (cr > 0x5E) 0x63 else cr + 5);
         if (loc == A.home) { // rebels go back to work
-            const pop: u32 = E.dsU16(ds.PROV(loc, ds.PV_POPULATION));
-            E.dsW16(ds.PROV(loc, ds.PV_MANPOWER), @truncate(@min(eleft, pop)));
+            var province = data_import.get_province(loc);
+            province.manpower = @min(province.population, eleft);
+            data_import.write_province(loc, province);
         }
         for (0..ds.N_NEIGHBOURS) |k| {
             const nb: i32 = E.dsU8(ds.NEIGHBOUR(loc, k));
             if (nb < ds.N_PROVINCES) {
-                const v = dsS8(ds.PROV(nb, ds.PV_MORALE_BASE)) + 25;
-                E.dsW8(ds.PROV(nb, ds.PV_MORALE_BASE), b8(@min(v, 100)));
+                var province = data_import.get_province(nb);
+                province.morale_base = @min(province.morale_base + 25, 100);
+                data_import.write_province(nb, province);
             }
         }
     } else if (E.dsU16(ds.LEG(legion, ds.LG_CAV)) == 0 and E.dsU16(ds.LEG(legion, ds.LG_INF)) == 0) {
@@ -1539,11 +1542,13 @@ pub fn landBattle(loc: i32, legion: i32, enemy: i32) i32 {
     if (s_cmd >= ds.N_COMMANDERS) s_cmd = 0;
     E.dsW16(ds.BATTLES, E.dsU16(ds.BATTLES) +% 1);
     if (enemy == ds.REBELS) { // rebels: the province's own army
-        A.inf = E.dsU16(ds.PROV(loc, ds.PV_INF));
-        A.cav = E.dsU16(ds.PROV(loc, ds.PV_CAV));
-        A.eleph = E.dsU8(ds.PROV(loc, ds.PV_ELEPHANTS));
-        A.aggr = E.dsU8(ds.PROV(loc, ds.PV_AGGRESSION));
-        A.courage = E.dsU8(ds.PROV(loc, ds.PV_COURAGE));
+        const province = data_import.get_province(loc);
+
+        A.inf = province.native_infantry;
+        A.cav = province.native_cavalry;
+        A.eleph = province.elephants;
+        A.aggr = province.aggression;
+        A.courage = province.courage;
         A.home = @intCast(loc);
         A.active = 0xFFFF;
     } else {
@@ -1610,9 +1615,11 @@ pub fn landBattle(loc: i32, legion: i32, enemy: i32) i32 {
             E.dsW8(ds.ENM(enemy, ds.EN_ELEPHANTS), A.eleph);
         }
     } else if (!won) {
-        E.dsW16(ds.PROV(loc, ds.PV_CAV), A.cav);
-        E.dsW8(ds.PROV(loc, ds.PV_ELEPHANTS), A.eleph);
-        E.dsW16(ds.PROV(loc, ds.PV_INF), A.inf);
+        var province = data_import.get_province(loc);
+        province.native_cavalry = A.cav;
+        province.elephants = A.eleph;
+        province.native_infantry = A.inf;
+        data_import.write_province(loc, province);
     }
     return @intFromBool(won);
 }

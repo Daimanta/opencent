@@ -117,18 +117,17 @@ pub fn dsS16(off: u32) i16 {
 
 // ---- typed fields of the game's records ----
 
-pub fn provStatus(p: i32) ds.ProvinceStatus {
-    return @enumFromInt(dsU8(ds.PROV(p, ds.PV_STATUS)));
+pub fn get_province(p: i32) ds.province_struct {
+    const start = ds.PROVINCES +% 32 *% @as(u32, @intCast(p));
+    return @bitCast(globals.globals.s_dg[start..start+32][0..32].*);
 }
-pub fn setProvStatus(p: i32, v: ds.ProvinceStatus) void {
-    dsW8(ds.PROV(p, ds.PV_STATUS), @intFromEnum(v));
+
+pub fn write_province(p: i32, province: ds.province_struct) void {
+    const start = ds.PROVINCES +% 32 *% @as(u32, @intCast(p));
+    const bytes: [32]u8 = @bitCast(province);
+    @memcpy(globals.globals.s_dg[start..start+32], &bytes);
 }
-pub fn provTribute(p: i32) ds.Tribute {
-    return @enumFromInt(dsU8(ds.PROV(p, ds.PV_TRIBUTE)));
-}
-pub fn setProvTribute(p: i32, v: ds.Tribute) void {
-    dsW8(ds.PROV(p, ds.PV_TRIBUTE), @intFromEnum(v));
-}
+
 pub fn legionType(i: i32) ds.LegionType {
     return @enumFromInt(dsU8(ds.LEG(i, ds.LG_TYPE)));
 }

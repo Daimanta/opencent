@@ -12,6 +12,7 @@ const ds = @import("ds.zig");
 const text_import = @import("text.zig");
 const sttx = @import("translations/static.zig");
 const G = E.gfx_vars;
+const data_import = @import("data.zig");
 
 const M_LEGION = 0x1C0A; // Raise / Strengthen / Move / Upgrade / Legion List / Continue
 const M_TYPE = 0x1C1C; // "What type of Legion?"
@@ -201,7 +202,8 @@ fn selectLegion(p: i32, mode: i32) i32 {
 /// Raise a legion of a type in province p (manpower, talents and the rank's limit permitting).
 fn raiseLegion(t: ds.LegionType, p: i32) bool { // root 0x4390
     const ut: u32 = @intFromEnum(t);
-    const mp: i32 = E.dsS16(ds.PROV(p, ds.PV_MANPOWER));
+    var province = data_import.get_province(p);
+    const mp: i32 = province.manpower;
     var ok = false;
     if (mp < ds.MIN_RECRUITS) {
         E.messageBox(text_import.get_fixed_string(sttx.STR_THERE_ARE_NOT_ENOUGH));
@@ -225,7 +227,7 @@ fn raiseLegion(t: ds.LegionType, p: i32) bool { // root 0x4390
             E.setLegionType(i, t);
             E.dsW16(ds.LEG(i, ds.LG_INF), @truncate(@as(u32, @bitCast(inf))));
             E.dsW16(ds.LEG(i, ds.LG_CAV), @truncate(@as(u32, @bitCast(cav))));
-            E.dsW8(ds.LEG(i, ds.LG_COURAGE), E.dsU8(ds.PROV(p, ds.PV_COURAGE))); // courage of the province
+            E.dsW8(ds.LEG(i, ds.LG_COURAGE), province.courage); // courage of the province
             E.dsW8(ds.LEG(i, ds.LG_LOCATION), @intCast(p));
             E.setLegionStatus(i, .forming);
             E.dsW8(ds.LEG(i, ds.LG_MET_ELEPHANTS), 0);
@@ -235,12 +237,13 @@ fn raiseLegion(t: ds.LegionType, p: i32) bool { // root 0x4390
             const dst = E.dsMut(ds.LEG(i, ds.LG_NAME));
             @memcpy(dst[0..name.len], name);
             dst[name.len] = 0;
-            const no = E.dsU8(ds.PROV(p, ds.PV_LEGION_NO)) +% 1; // next legion number
-            E.dsW8(ds.PROV(p, ds.PV_LEGION_NO), if (no > ds.LEGION_NO_MAX) 1 else no);
-            E.dsW8(ds.LEG(i, ds.LG_NUMBER), E.dsU8(ds.PROV(p, ds.PV_LEGION_NO)));
-            E.dsW16(ds.PROV(p, ds.PV_MANPOWER), E.dsU16(ds.PROV(p, ds.PV_MANPOWER)) -% @as(u16, @truncate(@as(u32, @bitCast(inf + cav)))));
+            const no = province.legion_no +% 1; // next legion number
+            province.legion_no = if (no > ds.LEGION_NO_MAX) 1 else no;
+            E.dsW8(ds.LEG(i, ds.LG_NUMBER), province.legion_no);
+            province.manpower = province.manpower -% @as(u16, @truncate(@as(u32, @bitCast(inf + cav))));
             E.assignCommander(i);
         }
+        data_import.write_province(p, province);
         E.dsW16(ds.TALENTS, E.dsU16(ds.TALENTS) -% cost);
         ok = true;
     }
@@ -259,7 +262,8 @@ fn strengthen(i: i32, p: i32) void { // root 0x4539
     if (inf == maxi and cav == maxc) return E.messageBox(text_import.get_fixed_string(sttx.STR_LEGION_IS_ALREADY_AT_FULL));
     const cur: u32 = @as(u16, @truncate(inf + cav));
     const cost: u32 = E.dsU8(ds.RAISE_COST + t);
-    const mp: u32 = E.dsU16(ds.PROV(p, ds.PV_MANPOWER));
+    var province = data_import.get_province(p);
+    const mp: u32 = province.manpower;
     const talents: u32 = E.dsU16(ds.TALENTS);
     const afford: u32 = if (cost > talents) talents * full / cost else mp;
     var avail = @min(mp, afford);
@@ -274,10 +278,11 @@ fn strengthen(i: i32, p: i32) void { // root 0x4539
     E.dsW16(ds.LEG(i, ds.LG_CAV), @truncate(cav + add_c));
     E.dsW16(ds.LEG(i, ds.LG_INF), @truncate(inf + add_i));
     const added: u32 = @as(u16, @truncate(add_i + add_c));
-    E.dsW16(ds.PROV(p, ds.PV_MANPOWER), @truncate(mp -% added));
+    province.manpower = @intCast(mp -% added);
+    data_import.write_province(p, province);
     const div = added + cur; // courage: weighted with the recruits'
     if (div != 0)
-        E.dsW8(ds.LEG(i, ds.LG_COURAGE), @truncate((added * E.dsU8(ds.PROV(p, ds.PV_COURAGE)) + @as(u32, leg8(i, ds.LG_COURAGE)) * cur) / div));
+        E.dsW8(ds.LEG(i, ds.LG_COURAGE), @truncate((added * province.courage + @as(u32, leg8(i, ds.LG_COURAGE)) * cur) / div));
     E.dsW16(ds.TALENTS, @truncate(talents -% cost * added / full));
     if (added != 0) E.setLegionStatus(i, .forming);
     E.provinceInfoRefresh(p);
@@ -370,9 +375,11 @@ fn board(loc: i32, i: i32, f: i32) bool { // root 0x3AE2
     var t: u32 = 0;
     while (t < ds.N_SHIP_TYPES) : (t += 1) n_ships += E.dsU16(ds.FLT(f, 2 * t));
     if (n_ships != 0) E.dsW8(ds.FLT(f, ds.FL_MEN_PER_SHIP), @truncate(@as(u32, @as(u16, @truncate(cav *% 4 +% inf))) / n_ships));
-    const mp = @as(i32, E.dsS16(ds.PROV(loc, ds.PV_MANPOWER))) + left; // the rest go home
-    const pop: i32 = E.dsS16(ds.PROV(loc, ds.PV_POPULATION));
-    E.dsW16(ds.PROV(loc, ds.PV_MANPOWER), @truncate(@as(u32, @bitCast(@min(mp, pop)))));
+    var province = data_import.get_province(loc);
+    const mp = @as(i32, province.manpower) + left; // the rest go home
+    const pop: i32 = province.population;
+    province.manpower = @intCast(@min(mp, pop));
+    data_import.write_province(loc, province);
     return true;
 }
 
@@ -422,7 +429,7 @@ fn moveLegion(i: i32) void { // root 0x3828
             E.musicStop();
             if (enemiesAt(i, q)) {
                 var ok = true;
-                if (E.provStatus(q) == .free) {
+                if (data_import.get_province(q).get_province_status() == .free) {
                     ok = E.provinceEnter(i, q);
                     if (ok) E.prestige(if (q > 5) 5 else if (q == ds.AEGYPTUS) 30 else 15);
                 }

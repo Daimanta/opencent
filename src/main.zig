@@ -105,7 +105,6 @@ fn run(init: std.process.Init) !u8 {
         return 1;
     }
     E.gfxInit();
-
     var cent: E.Archive = undefined;
     if (!E.arcOpen(&cent, "CENT")) {
         var m: E.Text(1200) = .{};

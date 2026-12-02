@@ -9,6 +9,7 @@ const E = @import("engine.zig");
 const ds = @import("ds.zig");
 const sys = @import("sys.zig");
 const text_import = @import("text.zig");
+const data_import = @import("data.zig");
 const sttx = @import("translations/static.zig");
 
 const G = E.gfx_vars;
@@ -260,12 +261,13 @@ fn scoutReport(p: i32, a: *const E.Archive) void {
     textGet(&t, p, &s);
     say(@ptrCast(&s), 0, 0);
     blank(1);
-    const army = (3 * @as(u32, E.dsU16(ds.PROV(p, ds.PV_CAV))) + E.dsU16(ds.PROV(p, ds.PV_INF))) / 2500;
+    const province = data_import.get_province(p);
+    const army = (3 * @as(u32, province.native_cavalry) + province.native_infantry) / 2500;
     var b: E.Text(400) = .{};
     _ = b.append(text_import.get_fixed_string(sttx.STR_THE_WEALTH_OF)).append(provName(p)).append(text_import.get_fixed_string(sttx.STR_IS))
-        .append(tableStr(WEALTH_WORDS, @min(E.dsU8(ds.PROV(p, ds.PV_TREASURE)) / 40, 3)))
+        .append(tableStr(WEALTH_WORDS, @min(province.treasure / 40, 3)))
         .append(text_import.get_fixed_string(sttx.STR_THE_ARMY_IS)).append(tableStr(ARMY_WORDS, @min(army, 3))).append(text_import.get_fixed_string(sttx.STR_AND_THE_SOLDIERS_ARE_KNOWN))
-        .append(tableStr(COURAGE_WORDS, E.dsU8(ds.PROV(p, ds.PV_COURAGE)) / ds.LEVEL_STEP));
+        .append(tableStr(COURAGE_WORDS, province.courage / ds.LEVEL_STEP));
     say(b.z(), 0, 0); // "The wealth of X is ..., the army is ..."
     prompt();
     blank(2);
@@ -436,9 +438,11 @@ fn cleopatraNight() void { // 0x63D4
 /// A province has been won (r != 0): it becomes Occupied, with the general tribute policy.
 fn conquered(q: i32, r: i32) bool {
     if (r != 0) {
-        E.setProvStatus(q, .occupied);
-        E.dsW8(ds.PROV(q, ds.PV_YEARS), 0);
-        E.setProvTribute(q, @enumFromInt(E.dsU8(ds.TRIBUTE_POLICY))); // the general tribute policy
+        var province = data_import.get_province(q);
+        province.status = @intFromEnum(ds.ProvinceStatus.occupied);
+        province.years = 0;
+        province.tribute = E.dsU8(ds.TRIBUTE_POLICY);
+        data_import.write_province(q, province);
     }
     return r != 0;
 }
@@ -478,7 +482,8 @@ fn answersMenu(answers: u32, st: i32) [N_ANSWERS]u8 {
 /// won.
 pub fn provinceEnter(i: i32, q: i32) bool {
     E.uiWaitRelease();
-    if (E.dsU8(ds.PROV(q, ds.PV_REVOLT)) != 0) { // in revolt: straight to battle
+    var province = data_import.get_province(q);
+    if (province.revolt != 0) { // in revolt: straight to battle
         var b: E.Text(256) = .{};
         _ = b.append(E.roman(E.dsU8(ds.LEG(i, ds.LG_NUMBER)))).append(E.dsStr(ds.LEG(i, ds.LG_NAME)))
             .append(E.dsStr(E.dsU16(REVOLT_MSG_1))).append(provName(q)).append(E.dsStr(E.dsU16(REVOLT_MSG_2)));
@@ -498,9 +503,9 @@ pub fn provinceEnter(i: i32, q: i32) bool {
     var weak: i32 = 0;
     const answers: u32 = E.dsU16(ANSWERS + 2 * uq);
     const replies: u32 = E.dsU16(REPLIES + 2 * uq);
-    if (@as(i8, @bitCast(E.dsU8(ds.PROV(q, ds.PV_UNREST)))) > 75 and level != 0) level -= 1; // restless people trust Rome less
+    if (province.unrest > 75 and level != 0) level -= 1; // restless people trust Rome less
     const ours = @as(u32, E.dsU16(ds.LEG(i, ds.LG_INF))) + E.dsU16(ds.LEG(i, ds.LG_CAV));
-    const theirs = @as(u32, E.dsU16(ds.PROV(q, ds.PV_INF))) + E.dsU16(ds.PROV(q, ds.PV_CAV));
+    const theirs = @as(u32, province.native_infantry) + province.native_cavalry;
     if (ours < theirs) weak = stride; // our legion is the weaker army
     if (E.dsU8(NEED_RANK + uq) <= E.dsU8(ds.RANK) and E.dsU8(NEED_POPULARITY + uq) <= E.dsU8(ds.POPULARITY)) st = TALK_FRIENDLY;
     while (!done and !E.intro_vars.g_quit) {
@@ -527,14 +532,15 @@ pub fn provinceEnter(i: i32, q: i32) bool {
         }
         if (st == TALK_ALLIANCE) {
             const offered: ds.Tribute = @enumFromInt(r + 1);
-            E.setProvTribute(q, offered);
-            E.dsW8(ds.PROV(q, ds.PV_TRIBUTE_MAX), @intFromEnum(offered));
-            E.setProvStatus(q, .ally);
+            province.tribute = @intFromEnum(offered);
+            province.tribute_max = @intFromEnum(offered);
+            province.status = @intFromEnum(ds.ProvinceStatus.ally);
             E.dsW16(ds.ALLIES, E.dsU16(ds.ALLIES) +% 1);
-            E.dsW8(ds.PROV(q, ds.PV_YEARS), 0);
-            const mp = @as(u32, E.dsU16(ds.PROV(q, ds.PV_MANPOWER))) + E.dsU16(ds.PROV(q, ds.PV_CAV)) + E.dsU16(ds.PROV(q, ds.PV_INF)); // their army joins
-            const pop: u32 = E.dsU16(ds.PROV(q, ds.PV_POPULATION));
-            E.dsW16(ds.PROV(q, ds.PV_MANPOWER), @truncate(@min(mp, pop)));
+            province.years = 0;
+            const mp = province.manpower + province.native_cavalry + province.native_infantry; // their army joins
+            const pop: u32 = province.population;
+            province.manpower = @min(mp, pop);
+            data_import.write_province(q, province);
             leaderSays(&t, TALK_ALLIANCE);
             if (q != ds.AEGYPTUS) {
                 blank(1);

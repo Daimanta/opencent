@@ -6,6 +6,7 @@ const E = @import("engine.zig");
 const ds = @import("ds.zig");
 const sys = @import("sys.zig");
 const text_import = @import("text.zig");
+const data_import = @import("data.zig");
 const sttx = @import("translations/static.zig");
 const G = E.gfx_vars;
 
@@ -117,14 +118,10 @@ fn provName(p: i32) []const u8 {
     return tableStr(ds.PROVINCE_NAMES, @intCast(p));
 }
 
-/// A province field as a signed byte.
-fn provS8(p: i32, f: u32) i32 {
-    return @as(i8, @bitCast(E.dsU8(ds.PROV(p, f))));
-}
-
 /// Morale level of a province: 0 Rebellious, 1 Angry, 2 Restless, 3 Content.
 pub fn provMorale(p: i32) i32 { // root 0x6C4A
-    const v = @divTrunc(provS8(p, ds.PV_MORALE_BASE) + provS8(p, ds.PV_LOYALTY) - provS8(p, ds.PV_UNREST), ds.LEVEL_STEP);
+    const province = data_import.get_province(p);
+    const v = @divTrunc(province.morale_base + province.loyalty - province.unrest, ds.LEVEL_STEP);
     return std.math.clamp(v, 0, ds.MORALE_CONTENT);
 }
 
@@ -139,16 +136,17 @@ fn numRight(v: i64, x: i32, y: i32) void { // root 0x8AF4: itoa + right-align
 
 /// Draws one province row of the Province List.
 fn listRow(p: i32, y: i32) void { // root 0x6BC6
+    const province = data_import.get_province(p);
     E.textDraw(provName(p), COLUMN_NAME, y);
-    E.textDraw(tableStr(ds.STATUS_NAMES, @intFromEnum(E.provStatus(p))), COLUMN_STATUS, y);
+    E.textDraw(tableStr(ds.STATUS_NAMES, province.status), COLUMN_STATUS, y);
     E.textDraw(tableStr(ds.MORALE_NAMES, @intCast(provMorale(p))), COLUMN_MORALE, y);
-    numRight(E.dsU16(ds.PROV(p, ds.PV_MANPOWER)), COLUMN_MANPOWER, y);
-    numRight(E.dsU8(ds.PROV(p, ds.PV_LAST_TAX)), COLUMN_TAX, y);
+    numRight(province.manpower, COLUMN_MANPOWER, y);
+    numRight(province.last_tax, COLUMN_TAX, y);
 }
 
 /// Whether province p belongs to Rome (occupied or better).
 fn roman(p: i32) bool {
-    return E.provStatus(p) != .free;
+    return data_import.get_province(p).get_province_status() != .free;
 }
 
 /// The Province List (key P): Roman provinces with status, morale, manpower and last tax, paged.
@@ -281,10 +279,13 @@ fn provInfo(p: i32) void { // root 0x6F30
     G.g_text_color = E.COL_BLACK;
     E.textDrawCentered(b.z(), INFO_CX, PEOPLE_Y);
     var i: E.Text(200) = .{};
-    _ = i.append(text_import.get_fixed_string(sttx.STR_STATUS)).append(tableStr(ds.STATUS_NAMES, @intFromEnum(E.provStatus(p))))
-        .append(text_import.get_fixed_string(sttx.STR_TRIBUTE)).d(E.dsU8(ds.PROV(p, ds.PV_LAST_TAX)))
-        .append(text_import.get_fixed_string(sttx.STR_MANPOWER)).d(E.dsU16(ds.PROV(p, ds.PV_MANPOWER)))
-        .append(text_import.get_fixed_string(sttx.STR_COURAGE)).append(tableStr(ds.COURAGE_NAMES, E.dsU8(ds.PROV(p, ds.PV_COURAGE)) / ds.LEVEL_STEP));
+
+    const province = data_import.get_province(p);
+    _ = i.append(text_import.get_fixed_string(sttx.STR_STATUS)).append(tableStr(ds.STATUS_NAMES, province.status))
+      .append(text_import.get_fixed_string(sttx.STR_TRIBUTE)).d(province.last_tax)
+      .append(text_import.get_fixed_string(sttx.STR_MANPOWER)).d(province.manpower)
+      .append(text_import.get_fixed_string(sttx.STR_COURAGE)).append(tableStr(ds.COURAGE_NAMES, province.courage / ds.LEVEL_STEP));
+
     E.textDraw(i.z(), INFO_X, INFO_Y);
     E.gfxDrawPic(E.uiSprite2(m), FACE_X, FACE_Y);
     var l: E.Text(200) = .{};
@@ -337,16 +338,18 @@ fn plunder(p: i32, menu: u32) void {
     }
     E.dsW16(menu + ds.MENU_MODE, 0); // 0x5623: title mode
     if (E.yesNo(text_import.get_fixed_string(sttx.STR_ARE_YOU_SURE))) {
-        const unrest = &E.dsMut(ds.PROV(p, ds.PV_UNREST))[0];
-        const v: i32 = @as(i8, @bitCast(unrest.*));
-        if (E.provStatus(p) == .occupied) {
+        var province = data_import.get_province(p);
+
+        if (province.get_province_status() == .occupied) {
             E.dsW8(ds.POPULARITY, E.dsU8(ds.POPULARITY) >> 1);
-            unrest.* = @truncate(@as(u32, @bitCast(@min(v, 50) * 2)));
+            province.unrest = @min(province.unrest, 50) * 2;
         } else {
             E.dsW8(ds.POPULARITY, E.dsU8(ds.POPULARITY) >> 2);
-            unrest.* = @truncate(@as(u32, @bitCast(@min(v, 25) * 4)));
+            province.unrest = @min(province.unrest, 25) * 4;
         }
-        const w = E.dsU8(ds.PROV(p, ds.PV_TREASURE));
+        data_import.write_province(p, province);
+
+        const w = province.treasure;
         E.dsW16(ds.TALENTS, E.dsU16(ds.TALENTS) +% w);
         var tot: u32 = E.dsU16(ds.PLUNDER_TOTAL) | @as(u32, E.dsU16(ds.PLUNDER_TOTAL + 2)) << 16;
         tot +%= w;
@@ -355,8 +358,9 @@ fn plunder(p: i32, menu: u32) void {
         if (w == 0) {
             E.messageBox(text_import.get_fixed_string(sttx.STR_THERES_NOTHING_TO_PLUNDER));
         } else {
-            E.dsW8(ds.PROV(p, ds.PV_PROSPERITY), E.dsU8(ds.PROV(p, ds.PV_PROSPERITY)) >> 1);
-            E.dsW8(ds.PROV(p, ds.PV_TREASURE), 0);
+            province.prosperity = province.prosperity >> 1;
+            province.treasure = 0;
+            data_import.write_province(p, province);
             var b: E.Text(160) = .{};
             E.messageBox(b.append(text_import.get_fixed_string(sttx.STR_YOU_PLUNDER_THE_PROVINCE_FOR)).d(w).append(text_import.get_fixed_string(sttx.STR_TALENTS_THE_NATIVES_ARE)).z());
         }
@@ -380,7 +384,12 @@ fn tributeChoice(menu: u32, cur: ds.Tribute) ?ds.Tribute {
 
 /// Sets the tribute level of one province.
 fn tribute(p: i32) void {
-    if (tributeChoice(M_TRIBUTE, E.provTribute(p))) |t| E.setProvTribute(p, t);
+    var province = data_import.get_province(p);
+    const tribute_choice = tributeChoice(M_TRIBUTE, province.get_tribute());
+    if (tribute_choice != null) {
+        province.set_tribute(tribute_choice.?);
+        data_import.write_province(p, province);
+    }
 }
 
 /// Sets the tribute policy for newly won provinces.
@@ -389,7 +398,11 @@ fn tributePolicy() void {
     E.dsW8(ds.TRIBUTE_POLICY, @intFromEnum(t));
     var p: i32 = 0;
     while (p < ds.N_PROVINCES) : (p += 1) {
-        if (E.provStatus(p) != .free) E.setProvTribute(p, t);
+        var province = data_import.get_province(p);
+        if (province.get_province_status() != .free) {
+            province.set_tribute(t);
+        }
+        data_import.write_province(p, province);
     }
 }
 
@@ -402,7 +415,9 @@ fn provincialGames(p: i32) void {
         E.messageBox(E.dsStr(E.dsU16(NO_GAMES_MONEY)));
         return;
     }
-    var unrest = provS8(p, ds.PV_UNREST);
+    var province = data_import.get_province(p);
+
+    var unrest: i32 = province.unrest;
     E.menuDraw(M, .panel);
     const r = E.menuSelect(ProvincialGames, M);
     if (@intFromEnum(r) > @intFromEnum(ProvincialGames.extravaganza)) return; // Continue / Esc
@@ -420,7 +435,9 @@ fn provincialGames(p: i32) void {
     };
     E.dsW16(ds.TALENTS, E.dsU16(ds.TALENTS) -% cost);
     E.messageBox(E.dsStr(E.dsU16(GAMES_STAGED)));
-    E.dsW8(ds.PROV(p, ds.PV_UNREST), @intCast(@max(unrest, 1)));
+
+    province.unrest = @intCast(@max(unrest, 1));
+    data_import.write_province(p, province);
     E.dsW16(ds.GAMES_HELD, E.dsU16(ds.GAMES_HELD) +% 1);
     if (@as(i8, @bitCast(E.dsU8(ds.GAMES_CHANCE_GOV))) > ds.GAMES_CHANCE_MIN)
         E.dsW8(ds.GAMES_CHANCE_GOV, ds.GAMES_CHANCE_MIN); // governors ask again later
