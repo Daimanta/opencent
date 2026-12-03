@@ -160,7 +160,11 @@ fn wonPrestige(p: i32) void {
 pub fn legionDestroy(i: i32) void { // root 0x4814
     E.setLegionType(i, .none);
     const cmd = leg8(i, ds.LG_COMMANDER);
-    if (cmd < ds.N_COMMANDERS and E.dsU8(ds.CMD(cmd, ds.CM_STATE)) != ds.CS_DEAD) E.dsW8(ds.CMD(cmd, ds.CM_STATE), ds.CS_AVAILABLE);
+    var commander = data_import.get_commander(cmd);
+    if (cmd < ds.N_COMMANDERS and commander.get_commander_status() != .dead) {
+        commander.set_commander_status(.available);
+        data_import.write_commander(cmd, commander);
+    }
     E.dsW8(ds.LEG(i, ds.LG_LOCATION), ds.NONE);
     const f = leg8(i, ds.LG_FLEET);
     if (f != ds.NONE) {
@@ -176,7 +180,8 @@ pub fn assignCommander(i: i32) void { // root 0x4731
     var n: usize = 0;
     var cm: u8 = 0;
     while (cm < ds.N_COMMANDERS) : (cm += 1) {
-        if (E.dsU8(ds.CMD(cm, ds.CM_STATE)) == ds.CS_AVAILABLE) {
+        const commander = data_import.get_commander(cm);
+        if (commander.get_commander_status() == .available) {
             cand[n] = cm;
             n += 1;
         }
@@ -184,8 +189,10 @@ pub fn assignCommander(i: i32) void { // root 0x4731
     if (n == 0) {
         cm = 0;
         while (cm < ds.N_COMMANDERS) : (cm += 1) {
-            if (E.dsU8(ds.CMD(cm, ds.CM_STATE)) != 0) {
-                E.dsW8(ds.CMD(cm, ds.CM_STATE), ds.CS_AVAILABLE);
+            var commander = data_import.get_commander(cm);
+            if (commander.get_commander_status() != .serving) {
+                commander.set_commander_status(.available);
+                data_import.write_commander(cm, commander);
                 cand[n] = cm;
                 n += 1;
             }
@@ -193,10 +200,12 @@ pub fn assignCommander(i: i32) void { // root 0x4731
     }
     if (n == 0) return; // (the original reads garbage here)
     const chosen = cand[@intCast(E.rng(@intCast(n)))];
+    var commander = data_import.get_commander(chosen);
     E.dsW8(ds.LEG(i, ds.LG_COMMANDER), chosen);
-    E.dsW8(ds.CMD(chosen, ds.CM_STATE), ds.CS_SERVING);
+    commander.set_commander_status(.serving);
+    data_import.write_commander(chosen, commander);
     var b: E.Text(160) = .{};
-    _ = b.append(strAt(ds.CMD(chosen, ds.CM_NAME))).append(text_import.get_fixed_string(sttx.STR_IS_ASSIGNED_TO_COMMAND))
+    _ = b.append(strAt(commander.name_pointer)).append(text_import.get_fixed_string(sttx.STR_IS_ASSIGNED_TO_COMMAND))
         .append(roman(leg8(i, ds.LG_NUMBER))).append(E.dsStr(ds.LEG(i, ds.LG_NAME)));
     E.messageBox(b.z());
 }
@@ -454,7 +463,7 @@ fn enemyMove(e: i32) void { // root 0x4F47
         _ = b.append(text_import.get_fixed_string(sttx.STR_THE_MARAUDING_ARMY_OF)).append(provName(E.dsU16(ds.ENM(e, ds.EN_HOME)))).append(text_import.get_fixed_string(sttx.STR_MEETS_THE_ROMAN_GARRISON));
         E.messageBox(b.z()); // "The Marauding Army of ... Meets the Roman Garrison"
         const cmd = leg8(G, ds.LG_COMMANDER);
-        if (cmd == ds.NONE or E.dsU8(ds.CMD(cmd, ds.CM_STATE)) == ds.CS_SERVING) assignCommander(G);
+        if (cmd == ds.NONE or data_import.get_commander(cmd).get_commander_status() == .serving) assignCommander(G);
         E.dsW16(ds.LEG(G, ds.LG_INF), italia.native_infantry);
         E.dsW16(ds.LEG(G, ds.LG_CAV), italia.native_cavalry);
         if (battleLand(0, G, e) != 0) {

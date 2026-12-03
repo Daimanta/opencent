@@ -128,6 +128,18 @@ pub fn write_province(p: i32, province: ds.province_struct) void {
     @memcpy(globals.globals.s_dg[start..start+32], &bytes);
 }
 
+pub fn get_commander(c: i32) ds.commander_struct {
+    const start = ds.COMMANDERS +% 6 *% @as(u32, @intCast(c));
+    return @bitCast(globals.globals.s_dg[start..start+6][0..6].*);
+}
+
+pub fn write_commander(c: i32, commander: ds.commander_struct) void {
+    const start = ds.COMMANDERS +% 6 *% @as(u32, @intCast(c));
+    const bytes: [6]u8 = @bitCast(commander);
+    @memcpy(globals.globals.s_dg[start..start+6], &bytes);
+}
+
+
 pub fn legionType(i: i32) ds.LegionType {
     return @enumFromInt(dsU8(ds.LEG(i, ds.LG_TYPE)));
 }

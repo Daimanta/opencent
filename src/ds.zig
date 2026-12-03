@@ -96,13 +96,13 @@ pub const EN_AGGRESSION = 0x0B; // u8
 pub const EN_COURAGE = 0x0C; // u8
 pub const EN_PAD = 0x0D;
 pub const COMMANDERS = 0x1A1C;
-pub const CM_NAME = 0x00; // u16 string pointer
-pub const CM_CHARISMA = 0x02; // u8
-pub const CM_VOICE = 0x03; // u8 radius of his voice in battle
-pub const CM_STATE = 0x04; // u8 CS_x
-pub const CS_SERVING = 0;
-pub const CS_AVAILABLE = 1;
-pub const CS_DEAD = 2;
+
+pub const CommanderStatus = enum(u8) {
+    serving = 0,
+    available = 1,
+    dead = 2
+};
+
 pub const MENU_X0 = 0; // s16
 pub const MENU_Y0 = 2;
 pub const MENU_X1 = 4;
@@ -240,12 +240,27 @@ pub const province_struct = packed struct {
     }
 };
 
+pub const commander_struct = packed struct {
+    name_pointer: u16, // Pointer to null-terminated name string
+    charisma: u8, // charisma value
+    voice: u8, // voice range value
+    state: u8, // readiness state
+    _padding: u8,
+
+    pub fn get_commander_status(self: *const @This()) CommanderStatus {
+        return @enumFromInt(self.state);
+    }
+
+    pub fn set_commander_status(self: *@This(), status: CommanderStatus) void {
+        self.state = @intFromEnum(status);
+    }
+};
+
 
 // ---- record and table addresses ----
 pub fn LEG(i: i32, f: u32) u32 { return LEGIONS +% 20 *% @as(u32, @intCast(i)) +% @as(u32, @intCast(f)); }
 pub fn FLT(i: i32, f: u32) u32 { return FLEETS +% 12 *% @as(u32, @intCast(i)) +% @as(u32, @intCast(f)); }
 pub fn ENM(i: i32, f: u32) u32 { return ENEMIES +% 14 *% @as(u32, @intCast(i)) +% @as(u32, @intCast(f)); }
-pub fn CMD(c: i32, f: u32) u32 { return COMMANDERS +% 6 *% @as(u32, @intCast(c)) +% @as(u32, @intCast(f)); }
 pub fn LOC_X(l: i32) u32 { return LOC_XY +% 4 *% @as(u32, @intCast(l)); }
 pub fn LOC_Y(l: i32) u32 { return LOC_XY +% 2 +% 4 *% @as(u32, @intCast(l)); }
 pub fn NEIGHBOUR(l: i32, k: usize) u32 { return NEIGHBOURS +% 8 *% @as(u32, @intCast(l)) +% @as(u32, @intCast(k)); }

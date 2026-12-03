@@ -83,7 +83,6 @@ const VICTORY_TITLE = 0x7AD8;
 const DEFEAT_TITLE = 0x7ADA;
 const SONG_INTRO = 0xC2A6; // u8 song numbers chosen for this battle
 const SONG_BATTLE = 0xC2A7;
-const CS_KILLED = 2; // CM_STATE of a commander killed in battle
 
 /// The kinds of units (the order of the game's tables by type).
 const UnitType = enum(u8) { cavalry, elephants, infantry, general };
@@ -268,18 +267,14 @@ fn setNext(i: i32, a: i32) void { // 0xB955
     if (unit(i).next != A_DIE) unit(i).next = b8(a);
 }
 
-/// The commander of the legion (record field f).
-fn cmd8(f: u32) i32 {
-    return E.dsU8(ds.CMD(s_cmd, f));
-}
-
 /// A unit's morale, raised by the general's charisma when he is near (and alive).
 fn effMorale(i: i32) i32 { // 0xB7EE
     const m: i32 = unit(i).morale;
-    if (cmd8(ds.CM_STATE) == 0 and unit(i).side == 0) {
+    const commander = data_import.get_commander(s_cmd);
+    if (commander.get_commander_status() == .serving and unit(i).side == 0) {
         const d = iabs(@as(i32, unit(s_general).x) - unit(i).x);
         const e = iabs(@as(i32, unit(s_general).y) - unit(i).y);
-        const b = @max(cmd8(ds.CM_CHARISMA) - e - d, 0);
+        const b = @max(commander.charisma - e - d, 0);
         return b8(m + b);
     }
     return b8(m);
@@ -536,7 +531,11 @@ fn fight(i: i32) void { // 0xB110
             if (t.men == 0) {
                 setNext(v, A_DIE);
                 generalFalls(t.side);
-                if (t.side == 0) E.dsW8(ds.CMD(s_cmd, ds.CM_STATE), CS_KILLED); // the commander is killed
+                if (t.side == 0) {
+                    var commander = data_import.get_commander(s_cmd);
+                    commander.set_commander_status(.dead);
+                    data_import.write_commander(s_cmd, commander);
+                }
             }
         } else {
             s -= if (u.type == .general) 0 else damage(u, t);
@@ -1044,7 +1043,7 @@ fn showOrders(i: i32) void { // 0xDA65
         if (px[k] != -1 and px[k - 1] != -1) dottedLine(px[k - 1], py[k - 1], px[k], py[k]);
     }
     if (u.type == .general) { // the general's voice
-        const r = cmd8(ds.CM_VOICE);
+        const r = data_import.get_commander(s_cmd).voice;
         var a: usize = 0;
         while (a < 64) : (a += 1) {
             const dx = @divTrunc(VOICE_SIN[(a / 4) % 16] * r, 16);
@@ -1092,8 +1091,11 @@ fn unitInfo(i: i32) void { // 0xDCA2
     }
     if (u.side == 1) {
         _ = b.append(tableStr(GENERAL_WORD, 0));
-    } else _ = b.append(E.dsStr(E.dsU16(ds.CMD(s_cmd, ds.CM_NAME)))).append(text_import.get_fixed_string(sttx.STR_CHARISMA)).d(cmd8(ds.CM_CHARISMA))
-        .append(text_import.get_fixed_string(sttx.STR_VOICE)).d(cmd8(ds.CM_VOICE));
+    } else {
+        const commander = data_import.get_commander(s_cmd);
+        _ = b.append(E.dsStr(commander.name_pointer)).append(text_import.get_fixed_string(sttx.STR_CHARISMA)).d(commander.charisma)
+        .append(text_import.get_fixed_string(sttx.STR_VOICE)).d(commander.voice);
+    }
     const s = b.z();
     const r = E.textBox(s, 0, 0, 0, 0);
     const w = @as(i32, r.x1) - r.x0 + 14;
@@ -1114,11 +1116,12 @@ fn unitInfo(i: i32) void { // 0xDCA2
 
 /// True if unit i is within reach of the general's voice.
 fn inVoice(i: i32) bool { // 0xD8DD
-    if (cmd8(ds.CM_STATE) != 0) return false;
+    const commander = data_import.get_commander(s_cmd);
+    if (commander.get_commander_status() != .serving) return false;
     const dx = @as(i32, unit(s_general).x) - unit(i).x;
     const dy = @as(i32, unit(s_general).y) - unit(i).y;
-    const v = cmd8(ds.CM_VOICE);
-    return @as(u16, @truncate(@as(u32, @bitCast(v * v)))) >= @as(u16, @truncate(@as(u32, @bitCast(dx * dx + dy * dy))));
+    const v: u32 = commander.voice;
+    return @as(u16, @truncate(v * v)) >= @as(u16, @truncate(@as(u32, @bitCast(dx * dx + dy * dy))));
 }
 
 /// Screen coordinates to grid cell (the inverse projection).
@@ -1474,10 +1477,11 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
     if (won) E.dsW16(ds.VICTORIES, E.dsU16(ds.VICTORIES) +% 1);
     const S_ = E.dsStr;
     var b: E.Text(700) = .{};
+    const commander = data_import.get_commander(s_cmd);
     _ = b.append(tableStr(if (won) VICTORY_TITLE else DEFEAT_TITLE, 0)).append(S_(sttx.STR_THE_LEGIONNAIRES_OF)).append(lname).append(S_(sttx.STR_HAVE_MET_THE_ARMY_OF))
         .append(tableStr(ds.PROVINCE_NAMES, A.home)).append(S_(sttx.STR_ON_THE_FIELD_OF_BATTLE)).append(tableStr(ds.LEADER_NAMES, A.home))
         .append(S_(sttx.STR_S_ARMY_USED_THE)).append(tableStr(tactic(s_efor, s_etac), 0)).append(S_(sttx.STR_TACTIC_AGAINST_THE))
-        .append(tableStr(tactic(s_pfor, s_ptac), 0)).append(S_(sttx.STR_OF)).append(S_(E.dsU16(ds.CMD(s_cmd, ds.CM_NAME)))).append(S_(sttx.STR_AND_THE_OUTCOME_WAS))
+        .append(tableStr(tactic(s_pfor, s_ptac), 0)).append(S_(sttx.STR_OF)).append(S_(commander.name_pointer)).append(S_(sttx.STR_AND_THE_OUTCOME_WAS))
         .append(tableStr(if (won) VICTORY_TEXT else DEFEAT_TEXT, 0)).append(lname).append(S_(sttx.STR_VS)).append(tableStr(ds.PROVINCE_NAMES, A.home))
         .append(S_(sttx.STR_CASUALTIES_SURVIVORS)); // "\nCasualties\nSurvivors"
     const text = b.z();
@@ -1497,7 +1501,7 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
     add32(ds.ROMAN_LOSSES, rlost);
     add32(ds.ENEMY_LOSSES, elost);
     E.uiWaitClick();
-    if (cmd8(ds.CM_STATE) == CS_KILLED and E.legionType(legion) != .none) E.assignCommander(legion);
+    if (data_import.get_commander(s_cmd).get_commander_status() == .dead and E.legionType(legion) != .none) E.assignCommander(legion);
     return won;
 }
 
