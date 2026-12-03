@@ -144,6 +144,39 @@ pub fn get_neighbours(loc: i32) [8]u8 {
     return globals.globals.s_dg[start..start+8][0..8].*;
 }
 
+pub fn get_legion(l: i32) ds.legion_struct {
+    const start = ds.LEGIONS +% 20 *% @as(u32, @intCast(l));
+    return @bitCast(globals.globals.s_dg[start..start+20][0..20].*);
+}
+
+pub fn write_legion(l: i32, legion: ds.legion_struct) void {
+    const start = ds.LEGIONS +% 20 *% @as(u32, @intCast(l));
+    const bytes: [20]u8 = @bitCast(legion);
+    @memcpy(globals.globals.s_dg[start..start+20], &bytes);
+}
+
+pub fn get_fleet(f: i32) ds.fleet_struct {
+    const start = ds.FLEETS +% 12 *% @as(u32, @intCast(f));
+    return @bitCast(globals.globals.s_dg[start..start+12][0..12].*);
+}
+
+pub fn write_fleet(f: i32, fleet: ds.fleet_struct) void {
+    const start = ds.FLEETS +% 12 *% @as(u32, @intCast(f));
+    const bytes: [12]u8 = @bitCast(fleet);
+    @memcpy(globals.globals.s_dg[start..start+12], &bytes);
+}
+
+pub fn get_enemy(e: i32) ds.enemy_struct {
+    const start = ds.ENEMIES +% 14 *% @as(u32, @intCast(e));
+    return @bitCast(globals.globals.s_dg[start..start+14][0..14].*);
+}
+
+pub fn write_enemy(e: i32, enemy: ds.enemy_struct) void {
+    const start = ds.ENEMIES +% 14 *% @as(u32, @intCast(e));
+    const bytes: [14]u8 = @bitCast(enemy);
+    @memcpy(globals.globals.s_dg[start..start+14], &bytes);
+}
+
 pub fn legionType(i: i32) ds.LegionType {
     return @enumFromInt(dsU8(ds.LEG(i, ds.LG_TYPE)));
 }
@@ -162,12 +195,7 @@ pub fn fleetStatus(f: i32) ds.UnitStatus {
 pub fn setFleetStatus(f: i32, v: ds.UnitStatus) void {
     dsW8(ds.FLT(f, ds.FL_STATUS), @intFromEnum(v));
 }
-pub fn enemyType(e: i32) ds.EnemyType {
-    return @enumFromInt(dsU8(ds.ENM(e, ds.EN_TYPE)));
-}
-pub fn setEnemyType(e: i32, v: ds.EnemyType) void {
-    dsW8(ds.ENM(e, ds.EN_TYPE), @intFromEnum(v));
-}
+
 /// The difficulty level chosen for one of the games.
 pub fn difficulty(g: ds.Game) u8 {
     return dsU8(ds.DIFFICULTY + @as(u32, @intFromEnum(g)));

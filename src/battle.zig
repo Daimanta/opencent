@@ -1557,14 +1557,15 @@ pub fn landBattle(loc: i32, legion: i32, enemy: i32) i32 {
         A.home = @intCast(loc);
         A.active = 0xFFFF;
     } else {
-        A.home = E.dsU16(ds.ENM(enemy, ds.EN_HOME));
-        A.cav = E.dsU16(ds.ENM(enemy, ds.EN_CAV));
-        A.inf = E.dsU16(ds.ENM(enemy, ds.EN_INF));
-        A.active = E.dsU16(ds.ENM(enemy, ds.EN_ACTIVE));
-        A.eleph = E.dsU8(ds.ENM(enemy, ds.EN_ELEPHANTS));
-        A.aggr = E.dsU8(ds.ENM(enemy, ds.EN_AGGRESSION));
-        A.courage = E.dsU8(ds.ENM(enemy, ds.EN_COURAGE));
-        A.pad = E.dsU8(ds.ENM(enemy, ds.EN_PAD));
+        const enemy_army = data_import.get_enemy(enemy);
+        A.home = enemy_army.home;
+        A.cav = enemy_army.cavalry;
+        A.inf = enemy_army.infantry;
+        A.active = enemy_army.active;
+        A.eleph = enemy_army.elephants;
+        A.aggr = enemy_army.aggresion;
+        A.courage = enemy_army.courage;
+        A.pad = enemy_army.pad;
     }
     if (A.active == 0) return 1;
     s_end = 0;
@@ -1613,11 +1614,13 @@ pub fn landBattle(loc: i32, legion: i32, enemy: i32) i32 {
     if (!E.intro_vars.g_quit) won = result(loc, legion);
     if (A.home != loc) { // the army's record
         if (enemy != ds.REBELS) {
-            E.dsW16(ds.ENM(enemy, ds.EN_HOME), A.home);
-            E.dsW16(ds.ENM(enemy, ds.EN_CAV), A.cav);
-            E.dsW16(ds.ENM(enemy, ds.EN_INF), A.inf);
-            E.dsW16(ds.ENM(enemy, ds.EN_ACTIVE), A.active);
-            E.dsW8(ds.ENM(enemy, ds.EN_ELEPHANTS), A.eleph);
+            var enemy_army = data_import.get_enemy(enemy);
+            enemy_army.home = A.home;
+            enemy_army.cavalry = A.cav;
+            enemy_army.infantry = A.inf;
+            enemy_army.active = A.active;
+            enemy_army.elephants = A.eleph;
+            data_import.write_enemy(enemy, enemy_army);
         }
     } else if (!won) {
         var province = data_import.get_province(loc);

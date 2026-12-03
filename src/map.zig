@@ -92,8 +92,9 @@ fn drawLegions() void { // root 0x4238
 fn drawEnemies() void { // root 0x53E1
     var i: i32 = 0;
     while (i < ds.N_LAND_ENEMIES) : (i += 1) {
-        if (E.dsU16(ds.ENM(i, ds.EN_ACTIVE)) == 0) continue;
-        const loc: i32 = E.dsU8(ds.ENM(i, ds.EN_LOCATION));
+        const enemy = data_import.get_enemy(i);
+        if (enemy.active == 0) continue;
+        const loc: i32 = enemy.location;
         drawAtLocation(if (loc < ds.FIRST_SEA) SPR_ENEMY else SPR_ENEMY_FLEET, loc);
     }
 }

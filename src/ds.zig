@@ -4,22 +4,26 @@
 
 pub const std = @import("std");
 
-pub const DGROUP_SIZE = 0x10000; // the whole 64 KB data segment
-pub const NONE = 0xFF; // empty record / no legion, fleet, commander
-pub const FLAG_ON = 0xFFFF; // the game's 16-bit "true" (flags, visibility, redraw)
 pub const N_PROVINCES = 27; // locations 0-26 are provinces ...
-pub const FIRST_SEA = 27; // ... 27-36 are sea zones
 pub const N_LOCATIONS = 37;
 pub const N_LEGIONS = 12; // saved legion records
-pub const GARRISON = 12; // legion record 12 = the Rome garrison (not saved)
 pub const N_COMMANDERS = 24;
 pub const N_FLEETS = 6; // 0-2 Roman, 3-5 enemy
 pub const N_ROMAN_FLEETS = 3;
-pub const ARMY_AT_SEA = 6; // temporary fleet record for an enemy army at sea (root 0x5344)
-pub const REBELS = 0xFF; // land_battle enemy: the rebels of the province
 pub const N_ENEMIES = 14; // enemy armies 0-10 on land, 11-13 the crews of enemy fleets
 pub const N_LAND_ENEMIES = 11;
 pub const N_NEIGHBOURS = 8;
+pub const N_RANK_STEPS = 8; // thresholds at RANK_THRESHOLDS
+pub const N_SHIP_TYPES = 3;
+
+pub const DGROUP_SIZE = 0x10000; // the whole 64 KB data segment
+pub const NONE = 0xFF; // empty record / no legion, fleet, commander
+pub const FLAG_ON = 0xFFFF; // the game's 16-bit "true" (flags, visibility, redraw)
+pub const FIRST_SEA = 27; // ... 27-36 are sea zones
+pub const GARRISON = 12; // legion record 12 = the Rome garrison (not saved)
+pub const ARMY_AT_SEA = 6; // temporary fleet record for an enemy army at sea (root 0x5344)
+pub const REBELS = 0xFF; // land_battle enemy: the rebels of the province
+
 pub const ITALIA = 0; // province ids (record order, see PROVINCE_NAMES)
 pub const CARTHAGO = 1;
 pub const AEGYPTUS = 2;
@@ -38,7 +42,6 @@ pub const LegionType = enum(u8) { infantry, cavalry, army, none = NONE, _ }; // 
 pub const RANK_TRIBUNE = 2; // may raise cavalry
 pub const RANK_CONSUL = 6; // may raise consular armies
 pub const RANK_CAESAR = 8; // end of the game
-pub const N_RANK_STEPS = 8; // thresholds at RANK_THRESHOLDS
 pub const PRESTIGE_MAX = 0x100;
 /// The four games with their own difficulty level (DIFFICULTY[game]).
 pub const Game = enum(u8) { land, race, gladiators, naval };
@@ -74,7 +77,7 @@ pub const FL_HOME = 0x07; // u8 home province
 pub const FL_STATUS = 0x08; // u8 UnitStatus
 pub const FL_LEGION = 0x09; // u8 legion on board or NONE
 pub const FL_MEN_PER_SHIP = 0x0A; // u8
-pub const N_SHIP_TYPES = 3;
+
 pub const SHIP_CAPACITY = 0x8EDE; // u8 men per ship, by type {50, 100, 200}
 pub const MAX_ON_BOARD = 10000; // most men a fleet carries
 pub const CAV_SPACE = 4; // a horseman takes the room of four foot soldiers
@@ -83,19 +86,10 @@ pub const ENEMY_FLEET_TYPE = 0x3D90; // u16 ship type per enemy fleet (3-5)
 pub const ENEMY_FLEET_MAX = 0x3D96; // u16 most ships per enemy fleet
 pub const FIRST_FLEET_CREW = N_LAND_ENEMIES; // enemy army 11 + k = the crew of enemy fleet 3 + k
 pub const ENEMIES = 0xC112;
-pub const EN_TYPE = 0x00; // u8 EnemyType
+pub const COMMANDERS = 0x1A1C;
 /// EN_TYPE: where an enemy army goes.
 pub const EnemyType = enum(u8) { to_rome, wanders, _ };
-pub const EN_LOCATION = 0x01; // u8
-pub const EN_HOME = 0x02; // u16 home province
-pub const EN_CAV = 0x04; // u16
-pub const EN_INF = 0x06; // u16
-pub const EN_ACTIVE = 0x08; // u16 nonzero = exists
-pub const EN_ELEPHANTS = 0x0A; // u8 from the home province
-pub const EN_AGGRESSION = 0x0B; // u8
-pub const EN_COURAGE = 0x0C; // u8
-pub const EN_PAD = 0x0D;
-pub const COMMANDERS = 0x1A1C;
+
 
 pub const CommanderStatus = enum(u8) {
     serving = 0,
@@ -256,10 +250,76 @@ pub const commander_struct = packed struct {
     }
 };
 
+pub const legion_struct = packed struct {
+    name0: u8,
+    name1: u8,
+    name2: u8,
+    name3: u8,
+    name4: u8,
+    name5: u8,
+    infantry: u16, // number of infantry
+    cavalry: u16, // number of cavalry
+    number: u8, // legion no.
+    courage: u8, // courage value
+    location: u8, // current location
+    type: u8, // legion_type
+    status: u8, // status
+    met_elephants: u8, // has met elephants, 0XFF if yet
+    commander: u8, // commander no.
+    fleet: u8, // fleet reference, 0 for none
+    home: u8, // home province
+    _padding: u8,
+
+    pub fn get_type(self: *const @This()) LegionType {
+        return @enumFromInt(self.type);
+    }
+
+    pub fn set_type(self: *const @This(), legion_type: LegionType) void {
+        self.type = @intFromEnum(legion_type);
+    }
+
+};
+
+pub const fleet_struct = packed struct {
+    triremes: u16, // number of triremes;
+    quinqueremes: u16, // number of quinqueremes
+    galleons: u16, // number of galleons
+    sea: u8, // current location
+    home: u8, // home province
+    status: u8, // status
+    legion: u8, // legions on board
+    men_per_ship: u8, // men per ship
+    _padding: u8
+};
+
+pub const enemy_struct = packed struct {
+    type: u8, // enemy type
+    location: u8, // current location
+    home: u16, // home location
+    cavalry: u16, // number of cavalry
+    infantry: u16, // number of infantry
+    active: u16, // is active
+    elephants: u8, // has elephants
+    aggresion: u8, // aggression level
+    courage: u8, // courage value
+    pad: u8, // likely unused
+
+    pub fn get_type(self: *const @This()) EnemyType {
+        return @enumFromInt(self.type);
+    }
+
+    pub fn set_type(self: *@This(), enemy_type: EnemyType) void {
+        self.type = @intFromEnum(enemy_type);
+    }
+
+    pub fn is_active(self: *const @This()) bool {
+        return self.active != 0;
+    }
+};
+
 
 // ---- record and table addresses ----
 pub fn LEG(i: i32, f: u32) u32 { return LEGIONS +% 20 *% @as(u32, @intCast(i)) +% @as(u32, @intCast(f)); }
 pub fn FLT(i: i32, f: u32) u32 { return FLEETS +% 12 *% @as(u32, @intCast(i)) +% @as(u32, @intCast(f)); }
-pub fn ENM(i: i32, f: u32) u32 { return ENEMIES +% 14 *% @as(u32, @intCast(i)) +% @as(u32, @intCast(f)); }
 pub fn LOC_X(l: i32) u32 { return LOC_XY +% 4 *% @as(u32, @intCast(l)); }
 pub fn LOC_Y(l: i32) u32 { return LOC_XY +% 2 +% 4 *% @as(u32, @intCast(l)); }

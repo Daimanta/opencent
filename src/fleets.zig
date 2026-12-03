@@ -388,7 +388,8 @@ pub fn fleetListAll() void { // root 0x2FD4
 fn armiesAtSea(f: i32, q: i32) bool { // root 0x4AFA
     var e: i32 = 0;
     while (e < ds.N_LAND_ENEMIES) : (e += 1) {
-        if (E.dsU16(ds.ENM(e, ds.EN_ACTIVE)) == 0 or E.dsU8(ds.ENM(e, ds.EN_LOCATION)) != q) continue;
+        const enemy = data_import.get_enemy(e);
+        if (enemy.active == 0 or enemy.location != q) continue;
         E.battleMessage(e, q, 0, fleetName(f));
         if (!E.battleNaval(f, ds.ARMY_AT_SEA, e).enemy_gone) return false;
     }

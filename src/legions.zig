@@ -351,10 +351,14 @@ fn enemiesAt(i: i32, q: i32) bool { // root 0x4B5F
     var clear = true;
     var e: i32 = 0;
     while (e < ds.N_LAND_ENEMIES) : (e += 1) {
-        if (E.dsU16(ds.ENM(e, ds.EN_ACTIVE)) == 0 or E.dsU8(ds.ENM(e, ds.EN_LOCATION)) != q) continue;
+        var enemy = data_import.get_enemy(e);
+        if (enemy.active == 0 or enemy.location != q) continue;
         E.battleMessage(e, q, leg8(i, ds.LG_NUMBER), E.dsStr(ds.LEG(i, ds.LG_NAME)));
+        data_import.write_enemy(e, enemy);
         if (E.battleLand(q, i, e) != 0) {
-            E.dsW16(ds.ENM(e, ds.EN_ACTIVE), 0);
+            enemy = data_import.get_enemy(e);
+            enemy.active = 0;
+            data_import.write_enemy(e, enemy);
         } else clear = false;
     }
     return clear;

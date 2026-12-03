@@ -100,10 +100,12 @@ pub fn foreignProvince(p: i32) void {
     var b: E.Text(160) = .{};
     var e: i32 = 0;
     while (e < ds.N_LAND_ENEMIES) : (e += 1) {
-        if (E.dsU16(ds.ENM(e, ds.EN_ACTIVE)) != 0 and E.dsU8(ds.ENM(e, ds.EN_LOCATION)) == p) break;
+        const enemy = data_import.get_enemy(e);
+        if (enemy.active != 0 and enemy.location == p) break;
     }
     if (e < ds.N_LAND_ENEMIES) {
-        _ = b.append(text_import.get_fixed_string(sttx.STR_MARAUDING_ARMY_OF)).append(provName(E.dsU16(ds.ENM(e, ds.EN_HOME)))).append(text_import.get_fixed_string(sttx.STR_IN));
+        const enemy = data_import.get_enemy(e);
+        _ = b.append(text_import.get_fixed_string(sttx.STR_MARAUDING_ARMY_OF)).append(provName(enemy.home)).append(text_import.get_fixed_string(sttx.STR_IN));
     } else if (p >= ds.FIRST_SEA) {
         var f: i32 = ds.FIRST_ENEMY_FLEET;
         while (f < ds.N_FLEETS) : (f += 1) {

@@ -338,19 +338,21 @@ fn revolt(p: i32) void {
 fn enemyPlace(e: i32, loc: i32, home: i32) void { // root 0x4EE1
     const province = data_import.get_province(loc);
     if (province.get_province_status() != .free) return;
-    E.dsW8(ds.ENM(e, ds.EN_LOCATION), @intCast(loc));
-    E.dsW16(ds.ENM(e, ds.EN_HOME), @intCast(home));
-    E.dsW16(ds.ENM(e, ds.EN_INF), province.infantry_max);
-    E.dsW16(ds.ENM(e, ds.EN_CAV), province.cavalry_max);
-    E.dsW8(ds.ENM(e, ds.EN_ELEPHANTS), province.elephants);
-    E.dsW8(ds.ENM(e, ds.EN_AGGRESSION), province.aggression);
-    E.dsW8(ds.ENM(e, ds.EN_COURAGE), province.courage);
-    E.dsW16(ds.ENM(e, ds.EN_ACTIVE), ds.FLAG_ON); // active
+    var enemy = data_import.get_enemy(e);
+    enemy.location = @intCast(loc);
+    enemy.home = @intCast(home);
+    enemy.infantry = province.infantry_max;
+    enemy.cavalry = province.cavalry_max;
+    enemy.elephants = province.elephants;
+    enemy.aggresion = province.aggression;
+    enemy.courage = province.courage;
+    enemy.active = ds.FLAG_ON; // active
+    data_import.write_enemy(e, enemy);
 }
 
 /// Whether enemy army e exists.
 fn active(e: i32) bool {
-    return E.dsU16(ds.ENM(e, ds.EN_ACTIVE)) != 0;
+    return data_import.get_enemy(e).active != 0;
 }
 
 /// A free province rises: a new wandering or marching army in enemy slots 7-10.
@@ -366,7 +368,9 @@ fn spawnNative() void { // root 0x4E4D
     if (!any) return;
     p = E.rng(ds.N_PROVINCES - 1) + 1; // not Italia
     while (data_import.get_province(p).get_province_status() != .free) p = E.rng(ds.N_PROVINCES - 1) + 1;
-    E.setEnemyType(e, if (E.rng(10) > 4) .to_rome else .wanders);
+    var enemy = data_import.get_enemy(e);
+    enemy.set_type(if (E.rng(10) > 4) .to_rome else .wanders);
+    data_import.write_enemy(e, enemy);
     enemyPlace(e, p, p);
 }
 
@@ -382,14 +386,16 @@ fn spawnForeign() void { // root 0x4DD5
     }
     const ei: i32 = @intCast(e);
     if (active(ei)) return spawnNative();
-    E.setEnemyType(ei, .to_rome);
+    var enemy = data_import.get_enemy(ei);
+    enemy.set_type(.to_rome);
+    data_import.write_enemy(ei, enemy);
     enemyPlace(ei, E.dsU8(GREAT_ENEMY_LOC + e), E.dsU8(GREAT_ENEMY_HOME + e));
 }
 
 /// Shows the "An army from ... invades ..." message before a battle.
 pub fn battleMessage(e: i32, loc: i32, num: i32, name: []const u8) void { // root 0x4BCC
     var b: E.Text(256) = .{};
-    _ = b.append(strAt(MSG_ARMY_FROM)).append(provName(E.dsU16(ds.ENM(e, ds.EN_HOME)))).append(strAt(MSG_INVADES))
+    _ = b.append(strAt(MSG_ARMY_FROM)).append(provName(data_import.get_enemy(e).home)).append(strAt(MSG_INVADES))
         .append(provName(loc)).append(strAt(MSG_NEWLINE)).append(roman(@bitCast(num))).append(name).append(strAt(MSG_MEETS_ENEMY))
         .append(if (loc >= ds.FIRST_SEA) strAt(MSG_WAVES) else strAt(MSG_FIELD));
     E.messageBox(b.z());
@@ -398,10 +404,11 @@ pub fn battleMessage(e: i32, loc: i32, num: i32, name: []const u8) void { // roo
 /// Moves an enemy army: wanderers to any neighbour, the others towards Rome; fights what is
 /// there.
 fn enemyMove(e: i32) void { // root 0x4F47
-    const loc: i32 = E.dsU8(ds.ENM(e, ds.EN_LOCATION));
+    var enemy = data_import.get_enemy(e);
+    const loc: i32 = enemy.location;
     var cand: [ds.N_NEIGHBOURS]i32 = undefined;
     var n: usize = 0;
-    if (E.enemyType(e) == .wanders) { // wanders to any neighbour
+    if (enemy.get_type() == .wanders) { // wanders to any neighbour
         const neighbours = data_import.get_neighbours(loc);
         for (0..ds.N_NEIGHBOURS) |k| {
             const nb: i32 = neighbours[k];
@@ -412,7 +419,8 @@ fn enemyMove(e: i32) void { // root 0x4F47
         }
     } else {
         if (loc == ds.ITALIA) { // (the original continues with garbage)
-            E.dsW16(ds.ENM(e, ds.EN_ACTIVE), 0);
+            enemy.active = 0;
+            data_import.write_enemy(e, enemy);
             return;
         }
         const d = distToRome(loc);
@@ -429,7 +437,7 @@ fn enemyMove(e: i32) void { // root 0x4F47
     const to = cand[@intCast(E.rng(@intCast(n)))];
 
     if (to >= ds.FIRST_SEA) { // at sea: meets the Roman fleets
-        E.dsW8(ds.ENM(e, ds.EN_LOCATION), @intCast(to));
+        enemy.location = @intCast(to);
         var f: i32 = 0;
         while (f < ds.N_ROMAN_FLEETS) : (f += 1) {
             if (E.fleetStatus(f) == .none or flt8(f, ds.FL_SEA) != to) continue;
@@ -456,14 +464,15 @@ fn enemyMove(e: i32) void { // root 0x4F47
         if (E.legionType(i) == .none or leg8(i, ds.LG_LOCATION) != to) continue;
         battleMessage(e, to, leg8(i, ds.LG_NUMBER), E.dsStr(ds.LEG(i, ds.LG_NAME)));
         if (battleLand(to, i, e) != 0) {
-            E.dsW16(ds.ENM(e, ds.EN_ACTIVE), 0);
+            enemy.active = 0;
+            data_import.write_enemy(e, enemy);
             break;
         }
     }
     var italia = data_import.get_province(ds.ITALIA);
     if (to == ds.ITALIA and active(e) and italia.status != @intFromEnum(ds.ProvinceStatus.free)) {
         var b: E.Text(160) = .{};
-        _ = b.append(text_import.get_fixed_string(sttx.STR_THE_MARAUDING_ARMY_OF)).append(provName(E.dsU16(ds.ENM(e, ds.EN_HOME)))).append(text_import.get_fixed_string(sttx.STR_MEETS_THE_ROMAN_GARRISON));
+        _ = b.append(text_import.get_fixed_string(sttx.STR_THE_MARAUDING_ARMY_OF)).append(provName(enemy.home)).append(text_import.get_fixed_string(sttx.STR_MEETS_THE_ROMAN_GARRISON));
         E.messageBox(b.z()); // "The Marauding Army of ... Meets the Roman Garrison"
         const cmd = leg8(G, ds.LG_COMMANDER);
         if (cmd == ds.NONE or data_import.get_commander(cmd).get_commander_status() == .serving) assignCommander(G);
@@ -473,7 +482,8 @@ fn enemyMove(e: i32) void { // root 0x4F47
             italia.native_infantry = E.dsU16(ds.LEG(G, ds.LG_INF));
             italia.native_cavalry = E.dsU16(ds.LEG(G, ds.LG_CAV));
             data_import.write_province(ds.ITALIA, italia);
-            E.dsW16(ds.ENM(e, ds.EN_ACTIVE), 0);
+            enemy.active = 0;
+            data_import.write_enemy(e, enemy);
         }
     }
     if (!active(e)) return;
@@ -481,7 +491,8 @@ fn enemyMove(e: i32) void { // root 0x4F47
     while (i < ds.N_LEGIONS) : (i += 1) {
         if (leg8(i, ds.LG_LOCATION) == to) legionDestroy(i);
     }
-    E.dsW8(ds.ENM(e, ds.EN_LOCATION), @intCast(to));
+    enemy.location = @intCast(to);
+    data_import.write_enemy(e, enemy);
     var to_province = data_import.get_province(to);
     const st = to_province.get_province_status();
     if (st == .free) return;
@@ -514,11 +525,13 @@ fn enemiesTurn() void { // root 0x4C44
     }
     e = 0;
     while (e < ds.N_LAND_ENEMIES) : (e += 1) { // armies regain strength
-        if (!active(e)) continue;
-        const h: i32 = E.dsU16(ds.ENM(e, ds.EN_HOME));
+        var enemy = data_import.get_enemy(e);
+        if (!enemy.is_active()) continue;
+        const h: i32 = enemy.home;
         const enemy_province = data_import.get_province(h);
-        E.dsW16(ds.ENM(e, ds.EN_INF), @truncate(@min(enemy_province.infantry_max, @as(u32, E.dsU16(ds.ENM(e, ds.EN_INF))) + 100)));
-        E.dsW16(ds.ENM(e, ds.EN_CAV), @truncate(@min(enemy_province.cavalry_max, @as(u32, E.dsU16(ds.ENM(e, ds.EN_CAV))) + 20)));
+        enemy.infantry = @min(enemy_province.infantry_max, enemy.infantry + 100);
+        enemy.cavalry = @min(enemy_province.cavalry_max, enemy.cavalry + 20);
+        data_import.write_enemy(e, enemy);
     }
     var k: u32 = 0;
     while (k < ds.N_FLEETS - ds.FIRST_ENEMY_FLEET) : (k += 1) { // enemy fleets 3-5 grow; crews -> armies 11-13
@@ -526,12 +539,14 @@ fn enemiesTurn() void { // root 0x4C44
         const en: i32 = @intCast(ds.FIRST_FLEET_CREW + k);
         if (E.fleetStatus(f) == .none) continue;
         const t: u32 = E.dsU16(ds.ENEMY_FLEET_TYPE + 2 * k);
-        var cap: u32 = @min(@as(u32, E.dsU16(ds.ENM(en, ds.EN_INF))) + 100, 8000);
+        var enemy = data_import.get_enemy(en);
+        var cap: u32 = @min(enemy.infantry + 100, 8000);
         if (E.dsU16(shipsAddr(f, t)) < E.dsU16(ds.ENEMY_FLEET_MAX + 2 * k)) E.dsW16(shipsAddr(f, t), E.dsU16(shipsAddr(f, t)) +% 1);
         const n_ships: u32 = E.dsU16(shipsAddr(f, t));
         const men: u32 = @as(u16, @truncate(n_ships *% E.dsU8(ds.SHIP_CAPACITY + t)));
         cap = @min(cap, men);
-        E.dsW16(ds.ENM(en, ds.EN_INF), @truncate(cap));
+        enemy.infantry = @truncate(cap);
+        data_import.write_enemy(en, enemy);
         if (n_ships != 0) E.dsW8(ds.FLT(f, ds.FL_MEN_PER_SHIP), @truncate(cap / n_ships));
     }
 }

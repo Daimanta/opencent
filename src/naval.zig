@@ -1121,35 +1121,37 @@ fn enemyLosses(e: i32) void { // 0xDE7B
     if (U16(ENEMY_ARMY) == 0) return;
     const army: u32 = @intCast(U16(ENEMY_ARMY));
     const x = U8(ds.FLT(e, ds.FL_LEGION));
-    var cav: u32 = @intCast(U16(ds.ENM(x, ds.EN_CAV)));
-    var inf: u32 = @intCast(U16(ds.ENM(x, ds.EN_INF)));
-    var el: u32 = @intCast(U8(ds.ENM(x, ds.EN_ELEPHANTS)));
+    var enemy = data_import.get_enemy(x);
+    var cav: u16 = enemy.cavalry;
+    var inf: u16 = enemy.infantry;
+    var el: u8 = enemy.elephants;
     var men: u32 = @as(u32, @intCast(U8(ds.FLT(e, ds.FL_MEN_PER_SHIP)))) *% h;
     var de: u32 = (el *% men) / army >> 3;
     if (de <= el) {
-        el -= de;
+        el -= @intCast(de);
     } else {
         de = el;
         el = 0;
     }
-    W8(ds.ENM(x, ds.EN_ELEPHANTS), el);
+    enemy.elephants = @intCast(el);
     men -%= de;
     var dc: u32 = (men *% cav) / army >> 2;
     if (dc <= cav) {
-        cav -= dc;
+        cav -= @intCast(dc);
     } else {
         dc = cav;
         cav = 0;
     }
-    W16(ds.ENM(x, ds.EN_CAV), cav);
+    enemy.cavalry = cav;
     men -%= dc;
     if (men <= inf) {
-        inf -= men;
+        inf -= @intCast(men);
     } else {
         men = inf;
         inf = 0;
     }
-    W16(ds.ENM(x, ds.EN_INF), inf);
+    enemy.infantry = inf;
+    data_import.write_enemy(x, enemy);
     add32(ds.ENEMY_LOSSES, men +% de +% dc);
 }
 
@@ -1191,7 +1193,8 @@ fn volley(r: i32, e: i32) bool { // 0xDA7A
     }
     const x = U8(ds.FLT(e, ds.FL_LEGION));
     if (x != ds.NONE) {
-        W16(ENEMY_ARMY, U16(ds.ENM(x, ds.EN_CAV)) + U16(ds.ENM(x, ds.EN_INF)));
+        const enemy = data_import.get_enemy(x);
+        W16(ENEMY_ARMY, enemy.cavalry + enemy.infantry);
         var m: i32 = 0;
         while (m < U16(ENEMY_ARMY)) : (m += 0x1F4) {
             if (E.rng(100) <= 5) inc16(ROMAN_DEAD);
@@ -1645,7 +1648,7 @@ pub fn navalBattle(r: i32, e: i32) E.NavalResult {
     W16(flag0, U16(flag0) - 1); // the flag ships
     W16(CREW(0), U8(ds.SHIP_CAPACITY + @as(u32, @intCast(U8(TYPE(0))))));
     const x = U8(ds.FLT(e, ds.FL_LEGION));
-    W8(COUR(0), if (x != ds.NONE) U8(ds.ENM(x, ds.EN_COURAGE)) else provinceCourage(e));
+    W8(COUR(0), if (x != ds.NONE) data_import.get_enemy(x).courage else provinceCourage(e));
     W8(COUR(0), U8(COUR(0)) + U8(ENEMY_COURAGE_BONUS + @as(u32, @intCast(diff()))));
     W16(flag1, U16(flag1) - 1);
     W16(CREW(1), U8(ds.SHIP_CAPACITY + @as(u32, @intCast(U8(TYPE(1))))));
@@ -1761,7 +1764,12 @@ pub fn navalBattle(r: i32, e: i32) E.NavalResult {
     }
     if (es == 0) {
         E.setFleetStatus(e, .none);
-        if (U8(ds.FLT(e, ds.FL_LEGION)) != ds.NONE) W16(ds.ENM(U8(ds.FLT(e, ds.FL_LEGION)), ds.EN_ACTIVE), 0);
+        if (U8(ds.FLT(e, ds.FL_LEGION)) != ds.NONE) {
+            const fleet = data_import.get_fleet(e);
+            var enemy = data_import.get_enemy(fleet.legion);
+            enemy.active = 0;
+            data_import.write_enemy(fleet.legion, enemy);
+        }
         result.enemy_gone = true;
     }
     W16(RPT_OUR_FLEET, U16(ds.FLEET_NAMES + 2 * @as(u32, @intCast(r))));
@@ -1778,13 +1786,14 @@ pub fn navalBattle(r: i32, e: i32) E.NavalResult {
 /// root 0x5344: an enemy army crossing the sea becomes fleet record 6.
 pub fn armyFleet(e: i32) void {
     const t = E.rng(3);
-    const men: u32 = @intCast((U8(ds.ENM(e, ds.EN_ELEPHANTS)) * 2 + U16(ds.ENM(e, ds.EN_CAV))) * 4 + U16(ds.ENM(e, ds.EN_INF)));
+    const enemy = data_import.get_enemy(e);
+    const men: u32 = @intCast(enemy.elephants * 2 + enemy.cavalry * 4 + enemy.infantry);
     var n: u32 = men / @as(u32, @intCast(U8(ds.SHIP_CAPACITY + @as(u32, @intCast(t)))));
     n += n >> 3;
     if (n == 0) n = 1; // (the original divides by zero here)
     var k: i32 = 0;
     while (k < ds.N_SHIP_TYPES) : (k += 1) W16(ds.FLT(ds.ARMY_AT_SEA, 2 * @as(u32, @intCast(k))), if (k == t) n else 0);
-    W8(ds.FLT(ds.ARMY_AT_SEA, ds.FL_SEA), U8(ds.ENM(e, ds.EN_LOCATION)));
+    W8(ds.FLT(ds.ARMY_AT_SEA, ds.FL_SEA), data_import.get_enemy(e).location);
     E.setFleetStatus(ds.ARMY_AT_SEA, .ready);
     W8(ds.FLT(ds.ARMY_AT_SEA, ds.FL_LEGION), e);
     W8(ds.FLT(ds.ARMY_AT_SEA, ds.FL_MEN_PER_SHIP), men / n);
