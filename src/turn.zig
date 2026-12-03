@@ -269,8 +269,9 @@ pub fn battleNaval(f: i32, ef: i32, army: i32) E.NavalResult {
 pub fn fleetRetreat(f: i32) void {
     const loc: i32 = flt8(f, ds.FL_SEA);
     const d = E.dsU8(ds.SEA_DIST_ROME + @as(u32, @intCast(loc)));
+    const neighbours = data_import.get_neighbours(loc);
     for (0..ds.N_NEIGHBOURS) |k| {
-        const n: i32 = E.dsU8(ds.NEIGHBOUR(loc, k));
+        const n: i32 = neighbours[k];
         if (n == ds.NONE or n < ds.FIRST_SEA or E.dsU8(ds.SEA_DIST_ROME + @as(u32, @intCast(n))) > d) continue;
         var blocked = false;
         var e: i32 = ds.FIRST_ENEMY_FLEET;
@@ -401,8 +402,9 @@ fn enemyMove(e: i32) void { // root 0x4F47
     var cand: [ds.N_NEIGHBOURS]i32 = undefined;
     var n: usize = 0;
     if (E.enemyType(e) == .wanders) { // wanders to any neighbour
+        const neighbours = data_import.get_neighbours(loc);
         for (0..ds.N_NEIGHBOURS) |k| {
-            const nb: i32 = E.dsU8(ds.NEIGHBOUR(loc, k));
+            const nb: i32 = neighbours[k];
             if (nb != ds.NONE) {
                 cand[n] = nb;
                 n += 1;
@@ -414,8 +416,9 @@ fn enemyMove(e: i32) void { // root 0x4F47
             return;
         }
         const d = distToRome(loc);
+        const neighbours = data_import.get_neighbours(loc);
         for (0..ds.N_NEIGHBOURS) |k| {
-            const nb: i32 = E.dsU8(ds.NEIGHBOUR(loc, k));
+            const nb: i32 = neighbours[k];
             if (nb != ds.NONE and distToRome(nb) < d) {
                 cand[n] = nb;
                 n += 1;

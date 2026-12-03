@@ -1456,8 +1456,9 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
             province.manpower = @min(province.population, eleft);
             data_import.write_province(loc, province);
         }
+        const neighbours = data_import.get_neighbours(loc);
         for (0..ds.N_NEIGHBOURS) |k| {
-            const nb: i32 = E.dsU8(ds.NEIGHBOUR(loc, k));
+            const nb: i32 = neighbours[k];
             if (nb < ds.N_PROVINCES) {
                 var province = data_import.get_province(nb);
                 province.morale_base = @min(province.morale_base + 25, 100);

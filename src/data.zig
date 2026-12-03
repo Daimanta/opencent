@@ -139,6 +139,10 @@ pub fn write_commander(c: i32, commander: ds.commander_struct) void {
     @memcpy(globals.globals.s_dg[start..start+6], &bytes);
 }
 
+pub fn get_neighbours(loc: i32) [8]u8 {
+    const start = ds.NEIGHBOURS +% 8 *% @as(u32, @intCast(loc));
+    return globals.globals.s_dg[start..start+8][0..8].*;
+}
 
 pub fn legionType(i: i32) ds.LegionType {
     return @enumFromInt(dsU8(ds.LEG(i, ds.LG_TYPE)));

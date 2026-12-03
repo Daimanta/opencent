@@ -467,7 +467,7 @@ pub fn provinceScreen(p: i32) void {
     while (!E.intro_vars.g_quit) {
         if (redraw) {
             if (p != 0) { // Build Fleet only on the coast (0x2A05)
-                const sea = E.dsU8(ds.NEIGHBOUR(p, 0));
+                const sea = data_import.get_neighbours(p)[0];
                 const coast = sea >= ds.FIRST_SEA and sea != ds.NONE;
                 E.dsW8(items + ds.MITEM_SIZE * @intFromEnum(ProvinceItem.build_fleet) + ds.MITEM_DISABLED, if (coast) 0 else 0xFF);
             }

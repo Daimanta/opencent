@@ -9,6 +9,7 @@ const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
 const text_import = @import("text.zig");
+const data_import = @import("data.zig");
 const sttx = @import("translations/static.zig");
 const G = E.gfx_vars;
 
@@ -67,7 +68,7 @@ fn numLeft(v: u32, x: i32, y: i32) void { // 0x8ACA
 }
 /// The port of a province: its first neighbour if that is a sea, else NONE.
 fn seaOf(p: i32) i32 { // root 0x2A05
-    const n: i32 = E.dsU8(ds.NEIGHBOUR(p, 0));
+    const n: i32 = data_import.get_neighbours(p)[0];
     return if (n >= ds.FIRST_SEA and n != ds.NONE) n else ds.NONE;
 }
 /// The number of ships of type t in fleet f.
@@ -202,7 +203,7 @@ pub fn buildFleet(p: i32) void { // root 0x2456
     var count: i32 = 0;
     var here: i32 = ds.NONE;
     const sea = seaOf(p);
-    const port: u8 = E.dsU8(ds.NEIGHBOUR(p, 0));
+    const port: u8 = data_import.get_neighbours(p)[0];
     var f: i32 = 0;
     while (f < ds.N_ROMAN_FLEETS) : (f += 1) {
         if (exists(f)) count += 1;
@@ -408,8 +409,9 @@ fn fleetsAtSea(f: i32, q: i32) bool { // ovl5 0xB110
 fn moveFleet(f: i32) void { // root 0x2B3E
     const loc: i32 = E.dsU8(ds.FLT(f, ds.FL_SEA));
     var nb: [ds.N_NEIGHBOURS]i32 = undefined;
+    const neighbours = data_import.get_neighbours(loc);
     for (&nb, 0..) |*n, k| {
-        n.* = E.dsU8(ds.NEIGHBOUR(loc, k));
+        n.* = neighbours[k];
         if (n.* >= ds.FIRST_SEA and n.* != ds.NONE)
             E.gfxDrawPic(E.uiSprite(SPR_TARGET), E.dsS16(ds.LOC_X(n.*)), E.dsS16(ds.LOC_Y(n.*)));
     }

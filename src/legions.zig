@@ -389,9 +389,10 @@ fn moveLegion(i: i32) void { // root 0x3828
     const loc: i32 = leg8(i, ds.LG_LOCATION);
     var nb: [ds.N_NEIGHBOURS]i32 = undefined;
     var fleet: [ds.N_NEIGHBOURS]i32 = undefined;
+    const neighbours = data_import.get_neighbours(loc);
     for (0..ds.N_NEIGHBOURS) |k| {
         fleet[k] = ds.NONE;
-        nb[k] = E.dsU8(ds.NEIGHBOUR(loc, k));
+        nb[k] = neighbours[k];
         if (nb[k] < ds.FIRST_SEA) E.gfxDrawPic(E.uiSprite(SPR_TARGET), E.dsS16(ds.LOC_X(nb[k])), E.dsS16(ds.LOC_Y(nb[k])));
         if (loc >= ds.FIRST_SEA) continue;
         var f: i32 = 0;

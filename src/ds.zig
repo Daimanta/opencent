@@ -263,4 +263,3 @@ pub fn FLT(i: i32, f: u32) u32 { return FLEETS +% 12 *% @as(u32, @intCast(i)) +%
 pub fn ENM(i: i32, f: u32) u32 { return ENEMIES +% 14 *% @as(u32, @intCast(i)) +% @as(u32, @intCast(f)); }
 pub fn LOC_X(l: i32) u32 { return LOC_XY +% 4 *% @as(u32, @intCast(l)); }
 pub fn LOC_Y(l: i32) u32 { return LOC_XY +% 2 +% 4 *% @as(u32, @intCast(l)); }
-pub fn NEIGHBOUR(l: i32, k: usize) u32 { return NEIGHBOURS +% 8 *% @as(u32, @intCast(l)) +% @as(u32, @intCast(k)); }
