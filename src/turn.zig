@@ -84,12 +84,6 @@ fn strAt(ptr_off: u32) []const u8 {
 fn leg8(i: i32, f: u32) u8 {
     return E.dsU8(ds.LEG(i, f));
 }
-fn flt8(f: i32, fld: u32) u8 {
-    return E.dsU8(ds.FLT(f, fld));
-}
-fn shipsAddr(f: i32, t: u32) u32 {
-    return ds.FLT(f, ds.FL_SHIPS + 2 * t);
-}
 
 /// min(v + d, cap) (root 0x04FA).
 fn addCap(v: i32, d: i32, cap: i32) i32 {
@@ -168,7 +162,9 @@ pub fn legionDestroy(i: i32) void { // root 0x4814
     E.dsW8(ds.LEG(i, ds.LG_LOCATION), ds.NONE);
     const f = leg8(i, ds.LG_FLEET);
     if (f != ds.NONE) {
-        E.dsW8(ds.FLT(f, ds.FL_LEGION), ds.NONE);
+        var fleet = data_import.get_fleet(leg8(i, ds.LG_FLEET));
+        fleet.remove_legion();
+        data_import.write_fleet(f, fleet);
         E.dsW8(ds.LEG(i, ds.LG_FLEET), ds.NONE);
     }
 }
@@ -215,7 +211,8 @@ pub fn assignCommander(i: i32) void { // root 0x4731
 pub fn fleetLoad(f: i32, i: i32, cav: *u32, inf: *u32) i32 {
     var cap: u32 = 0;
     var t: u32 = 0;
-    while (t < ds.N_SHIP_TYPES) : (t += 1) cap +%= @as(u32, E.dsU16(shipsAddr(f, t))) * E.dsU8(ds.SHIP_CAPACITY + t);
+    const fleet = data_import.get_fleet(f);
+    while (t < ds.N_SHIP_TYPES) : (t += 1) cap +%= @as(u32, fleet.get_ship_number(@intCast(t))) * E.dsU8(ds.SHIP_CAPACITY + t);
     var room: u32 = @min(cap, ds.MAX_ON_BOARD);
     var left: u32 = 0;
     cav.* = E.dsU16(ds.LEG(i, ds.LG_CAV));
@@ -237,17 +234,19 @@ fn reformFleets(p: i32) void {
     var k: u32 = 0;
     while (k < ds.N_FLEETS - ds.FIRST_ENEMY_FLEET) : (k += 1) {
         const f: i32 = @intCast(ds.FIRST_ENEMY_FLEET + k);
-        if (flt8(f, ds.FL_HOME) != p) continue;
-        var total: u32 = 0;
-        var t: u32 = 0;
-        while (t < ds.N_SHIP_TYPES) : (t += 1) {
-            total += E.dsU16(shipsAddr(f, t));
-            E.dsW16(shipsAddr(f, t), 0);
-        }
+        var fleet = data_import.get_fleet(f);
+        if (fleet.home != p) continue;
+        const total: u32 = fleet.get_number_of_ships();
+        fleet.set_ship_number(0, 0);
+        fleet.set_ship_number(1, 0);
+        fleet.set_ship_number(2, 0);
         const ty: u32 = E.dsU16(ds.ENEMY_FLEET_TYPE + 2 * k);
-        E.dsW16(shipsAddr(f, ty), E.dsU16(ds.ENEMY_FLEET_MAX + 2 * k));
-        if (total == 0) E.dsW16(shipsAddr(f, ty), E.dsU16(shipsAddr(f, ty)) / 5);
-        E.setFleetStatus(f, .ready);
+        fleet.set_ship_number(@intCast(ty), E.dsU16(ds.ENEMY_FLEET_MAX + 2 * k));
+        if (total == 0) {
+            fleet.set_ship_number(@intCast(ty), fleet.get_ship_number(@intCast(ty)) / 5);
+        }
+        fleet.set_status(.ready);
+        data_import.write_fleet(f, fleet);
     }
 }
 
@@ -267,26 +266,37 @@ pub fn battleNaval(f: i32, ef: i32, army: i32) E.NavalResult {
 /// Our fleet retreats to a neighbouring sea no farther from Rome without enemy ships (root
 /// 0x5264).
 pub fn fleetRetreat(f: i32) void {
-    const loc: i32 = flt8(f, ds.FL_SEA);
+    var fleet = data_import.get_fleet(f);
+    const loc = fleet.sea;
     const d = E.dsU8(ds.SEA_DIST_ROME + @as(u32, @intCast(loc)));
     const neighbours = data_import.get_neighbours(loc);
     for (0..ds.N_NEIGHBOURS) |k| {
-        const n: i32 = neighbours[k];
+        const n: u8 = neighbours[k];
         if (n == ds.NONE or n < ds.FIRST_SEA or E.dsU8(ds.SEA_DIST_ROME + @as(u32, @intCast(n))) > d) continue;
         var blocked = false;
         var e: i32 = ds.FIRST_ENEMY_FLEET;
         while (e < ds.N_FLEETS) : (e += 1) {
-            if (flt8(e, ds.FL_SEA) == n and E.fleetStatus(e) != .none) blocked = true;
+            const enemy_fleet = data_import.get_fleet(e);
+            if (enemy_fleet.sea == n and enemy_fleet.get_status() != .none) blocked = true;
         }
         if (blocked) continue;
-        E.dsW8(ds.FLT(f, ds.FL_SEA), @intCast(n));
-        E.setFleetStatus(f, .moved);
-        if (flt8(f, ds.FL_LEGION) != ds.NONE) E.dsW8(ds.LEG(flt8(f, ds.FL_LEGION), ds.LG_LOCATION), @intCast(n));
+
+        fleet.sea = @intCast(n);
+        fleet.set_status(.moved);
+        data_import.write_fleet(f, fleet);
+        if (fleet.has_legion()) {
+            E.dsW8(ds.LEG(fleet.legion, ds.LG_LOCATION), @intCast(n));
+        }
+
         return;
     }
     E.messageBox(text_import.get_fixed_string(sttx.STR_YOUR_FLEET_HAS_NOWHERE_TO));
-    E.setFleetStatus(f, .none);
-    if (flt8(f, ds.FL_LEGION) != ds.NONE) legionDestroy(flt8(f, ds.FL_LEGION));
+    fleet.set_status(.none);
+    data_import.write_fleet(f, fleet);
+    if (fleet.has_legion()) {
+        fleet.remove_legion();
+        data_import.write_fleet(f, fleet);
+    }
 }
 
 // ---- revolts (root 0x0D13) ----
@@ -440,7 +450,8 @@ fn enemyMove(e: i32) void { // root 0x4F47
         enemy.location = @intCast(to);
         var f: i32 = 0;
         while (f < ds.N_ROMAN_FLEETS) : (f += 1) {
-            if (E.fleetStatus(f) == .none or flt8(f, ds.FL_SEA) != to) continue;
+            const fleet = data_import.get_fleet(f);
+            if (fleet.get_status() == .none or fleet.sea != to) continue;
             battleMessage(e, to, 0, strAt(ds.FLEET_NAMES + 2 * @as(u32, @intCast(f))));
             const r = battleNaval(f, ds.ARMY_AT_SEA, e); // 0x5344 sets up fleet record 6
             if (r.enemy_gone) return;
@@ -536,18 +547,24 @@ fn enemiesTurn() void { // root 0x4C44
     var k: u32 = 0;
     while (k < ds.N_FLEETS - ds.FIRST_ENEMY_FLEET) : (k += 1) { // enemy fleets 3-5 grow; crews -> armies 11-13
         const f: i32 = @intCast(ds.FIRST_ENEMY_FLEET + k);
+        var fleet = data_import.get_fleet(f);
         const en: i32 = @intCast(ds.FIRST_FLEET_CREW + k);
-        if (E.fleetStatus(f) == .none) continue;
+        if (fleet.get_status() == .none) continue;
         const t: u32 = E.dsU16(ds.ENEMY_FLEET_TYPE + 2 * k);
         var enemy = data_import.get_enemy(en);
         var cap: u32 = @min(enemy.infantry + 100, 8000);
-        if (E.dsU16(shipsAddr(f, t)) < E.dsU16(ds.ENEMY_FLEET_MAX + 2 * k)) E.dsW16(shipsAddr(f, t), E.dsU16(shipsAddr(f, t)) +% 1);
-        const n_ships: u32 = E.dsU16(shipsAddr(f, t));
+        if (fleet.get_ship_number(@intCast(t)) < E.dsU16(ds.ENEMY_FLEET_MAX + 2 * k)) {
+            fleet.set_ship_number(@intCast(t), fleet.get_ship_number(@intCast(t)) +% 1);
+        }
+        const n_ships: u32 = fleet.get_ship_number(@intCast(t));
         const men: u32 = @as(u16, @truncate(n_ships *% E.dsU8(ds.SHIP_CAPACITY + t)));
         cap = @min(cap, men);
         enemy.infantry = @truncate(cap);
         data_import.write_enemy(en, enemy);
-        if (n_ships != 0) E.dsW8(ds.FLT(f, ds.FL_MEN_PER_SHIP), @truncate(cap / n_ships));
+        if (n_ships != 0) {
+            fleet.men_per_ship = @truncate(cap / n_ships);
+        }
+        data_import.write_fleet(f, fleet);
     }
 }
 
@@ -596,26 +613,31 @@ fn storm(pct: u32) u32 { // events 0/1: ships lost at sea
     var lost: u32 = 0;
     var f: i32 = 0;
     while (f < ds.N_ROMAN_FLEETS) : (f += 1) {
-        if (E.fleetStatus(f) == .none or flt8(f, ds.FL_SEA) >= STORM_SEA_END) continue;
+        var fleet = data_import.get_fleet(f);
+        if (fleet.get_status() == .none or fleet.sea >= STORM_SEA_END) continue;
         var left: u32 = 0;
-        var t: u32 = 0;
+        var t: u8 = 0;
         while (t < ds.N_SHIP_TYPES) : (t += 1) {
-            const cnt: u32 = E.dsU16(shipsAddr(f, t));
+            const cnt: u32 = fleet.get_ship_number(t);
             if (cnt == 0) continue;
             var l = cnt * pct / 100;
             if (l == 1) l = 2;
             lost +%= l;
-            E.dsW16(shipsAddr(f, t), @truncate(cnt -% l));
+            fleet.set_ship_number(t, @truncate(cnt -% l));
             left +%= @as(u16, @truncate(cnt -% l));
         }
-        const i = flt8(f, ds.FL_LEGION);
+        const i = fleet.legion;
         if (i == ds.NONE) continue;
         var cav: u32 = 0;
         var inf: u32 = 0;
+        data_import.write_fleet(f, fleet);
         _ = fleetLoad(f, i, &cav, &inf); // men who no longer fit are lost
         E.dsW16(ds.LEG(i, ds.LG_CAV), @truncate(cav));
         E.dsW16(ds.LEG(i, ds.LG_INF), @truncate(inf));
-        if (left != 0) E.dsW8(ds.FLT(f, ds.FL_MEN_PER_SHIP), @truncate(@as(u32, @as(u16, @truncate(cav *% ds.CAV_SPACE +% inf))) / left));
+        if (left != 0) {
+            fleet.men_per_ship = @truncate(@as(u32, @as(u16, @truncate(cav *% ds.CAV_SPACE +% inf))) / left);
+            data_import.write_fleet(f, fleet);
+        }
     }
     return lost;
 }
@@ -711,7 +733,11 @@ pub fn endTurn() void {
     }
     var f: i32 = 0;
     while (f < ds.N_ROMAN_FLEETS) : (f += 1) {
-        if (E.fleetStatus(f) != .none) E.setFleetStatus(f, .ready);
+        var f_fleet = data_import.get_fleet(f);
+        if (f_fleet.get_status() != .none) {
+            f_fleet.set_status(.ready);
+        }
+        data_import.write_fleet(f, f_fleet);
     }
 
     var p: i32 = 0;

@@ -369,16 +369,18 @@ fn board(loc: i32, i: i32, f: i32) bool { // root 0x3AE2
     var cav: u32 = 0;
     var inf: u32 = 0;
     const left = E.fleetLoad(f, i, &cav, &inf);
+    var fleet = data_import.get_fleet(f);
     if (left != 0) {
         var b: E.Text(160) = .{};
         if (!E.yesNo(b.d(left).append(text_import.get_fixed_string(sttx.STR_LEGIONNAIRES_MUST_BE_LEFT)).z())) return false;
     }
     E.dsW16(ds.LEG(i, ds.LG_CAV), @truncate(cav));
     E.dsW16(ds.LEG(i, ds.LG_INF), @truncate(inf));
-    var n_ships: u32 = 0;
-    var t: u32 = 0;
-    while (t < ds.N_SHIP_TYPES) : (t += 1) n_ships += E.dsU16(ds.FLT(f, 2 * t));
-    if (n_ships != 0) E.dsW8(ds.FLT(f, ds.FL_MEN_PER_SHIP), @truncate(@as(u32, @as(u16, @truncate(cav *% 4 +% inf))) / n_ships));
+    const n_ships: u32 = fleet.get_number_of_ships();
+    if (n_ships != 0) {
+        fleet.men_per_ship = @truncate(@as(u32, @as(u16, @truncate(cav *% 4 +% inf))) / n_ships);
+        data_import.write_fleet(f, fleet);
+    }
     var province = data_import.get_province(loc);
     const mp = @as(i32, province.manpower) + left; // the rest go home
     const pop: i32 = province.population;
@@ -401,8 +403,8 @@ fn moveLegion(i: i32) void { // root 0x3828
         if (loc >= ds.FIRST_SEA) continue;
         var f: i32 = 0;
         while (f < ds.N_ROMAN_FLEETS) : (f += 1) { // an empty Roman fleet on a neighbouring sea
-            if (E.dsU8(ds.FLT(f, ds.FL_SEA)) != nb[k] or E.fleetStatus(f) == .none or
-                E.dsU8(ds.FLT(f, ds.FL_LEGION)) != ds.NONE) continue;
+            const rfleet = data_import.get_fleet(f);
+            if (rfleet.sea != nb[k] or rfleet.get_status() == .none or rfleet.has_legion()) continue;
             fleet[k] = f;
             E.gfxDrawPic(E.uiSprite(SPR_TARGET), @as(i32, E.dsS16(ds.LOC_X(nb[k]))) - 3, @as(i32, E.dsS16(ds.LOC_Y(nb[k]))) - 4);
             break;
@@ -423,7 +425,9 @@ fn moveLegion(i: i32) void { // root 0x3828
         for (0..ds.N_NEIGHBOURS) |k| {
             if (nb[k] != q) continue;
             if (fleet[k] != ds.NONE and board(loc, i, fleet[k])) {
-                E.dsW8(ds.FLT(fleet[k], ds.FL_LEGION), @intCast(i));
+                var lfleet = data_import.get_fleet(fleet[k]);
+                lfleet.legion = @intCast(i);
+                data_import.write_fleet(fleet[k], lfleet);
                 E.dsW8(ds.LEG(i, ds.LG_FLEET), @intCast(fleet[k]));
                 E.setLegionStatus(i, .moved);
                 E.dsW8(ds.LEG(i, ds.LG_LOCATION), @intCast(q));
@@ -441,7 +445,9 @@ fn moveLegion(i: i32) void { // root 0x3828
                 if (ok) {
                     E.dsW8(ds.LEG(i, ds.LG_LOCATION), @intCast(q));
                     if (loc >= ds.FIRST_SEA) { // disembark
-                        E.dsW8(ds.FLT(leg8(i, ds.LG_FLEET), ds.FL_LEGION), ds.NONE);
+                        var local_fleet = data_import.get_fleet(leg8(i, ds.LG_FLEET));
+                        local_fleet.remove_legion();
+                        data_import.write_fleet(leg8(i, ds.LG_FLEET), local_fleet);
                         E.dsW8(ds.LEG(i, ds.LG_FLEET), ds.NONE);
                     }
                 }

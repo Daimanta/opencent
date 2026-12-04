@@ -89,7 +89,11 @@ fn tableStr(table: u32, i: u32) []const u8 {
 fn removeHomeFleets(q: i32) void {
     var f: i32 = ds.FIRST_ENEMY_FLEET;
     while (f < ds.N_FLEETS) : (f += 1) {
-        if (E.dsU8(ds.FLT(f, ds.FL_HOME)) == q) E.setFleetStatus(f, .none);
+        var fleet = data_import.get_fleet(f);
+        if (fleet.home == q) {
+            fleet.set_status(.none);
+            data_import.write_fleet(f, fleet);
+        }
     }
 }
 
@@ -109,7 +113,8 @@ pub fn foreignProvince(p: i32) void {
     } else if (p >= ds.FIRST_SEA) {
         var f: i32 = ds.FIRST_ENEMY_FLEET;
         while (f < ds.N_FLEETS) : (f += 1) {
-            if (E.fleetStatus(f) != .none and E.dsU8(ds.FLT(f, ds.FL_SEA)) == p) {
+            const fleet = data_import.get_fleet(f);
+            if (fleet.get_status() != .none and fleet.sea == p) {
                 _ = b.append(tableStr(ds.FLEET_NAMES, @intCast(f))).append(text_import.get_fixed_string(sttx.STR_IN_2));
                 break;
             }

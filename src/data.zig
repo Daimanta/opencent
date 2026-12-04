@@ -189,12 +189,6 @@ pub fn legionStatus(i: i32) ds.UnitStatus {
 pub fn setLegionStatus(i: i32, v: ds.UnitStatus) void {
     dsW8(ds.LEG(i, ds.LG_STATUS), @intFromEnum(v));
 }
-pub fn fleetStatus(f: i32) ds.UnitStatus {
-    return @enumFromInt(dsU8(ds.FLT(f, ds.FL_STATUS)));
-}
-pub fn setFleetStatus(f: i32, v: ds.UnitStatus) void {
-    dsW8(ds.FLT(f, ds.FL_STATUS), @intFromEnum(v));
-}
 
 /// The difficulty level chosen for one of the games.
 pub fn difficulty(g: ds.Game) u8 {

@@ -68,15 +68,6 @@ pub const LG_COMMANDER = 0x10; // u8
 pub const LG_FLEET = 0x11; // u8 fleet carrying it or NONE
 pub const LG_HOME = 0x12; // u8 province where it was raised
 pub const FLEETS = 0x110E;
-pub const FL_SHIPS = 0x00; // u16 x 3: triremes, quinqueremes, galleons (FL_SHIPS + 2 * type)
-pub const FL_TRIREMES = 0x00;
-pub const FL_QUINQUEREMES = 0x02;
-pub const FL_GALLEONS = 0x04;
-pub const FL_SEA = 0x06; // u8 location 27-36
-pub const FL_HOME = 0x07; // u8 home province
-pub const FL_STATUS = 0x08; // u8 UnitStatus
-pub const FL_LEGION = 0x09; // u8 legion on board or NONE
-pub const FL_MEN_PER_SHIP = 0x0A; // u8
 
 pub const SHIP_CAPACITY = 0x8EDE; // u8 men per ship, by type {50, 100, 200}
 pub const MAX_ON_BOARD = 10000; // most men a fleet carries
@@ -278,6 +269,11 @@ pub const legion_struct = packed struct {
         self.type = @intFromEnum(legion_type);
     }
 
+
+    pub fn remove_fleet(self: *const @This()) void {
+        self.fleet = NONE;
+    }
+
 };
 
 pub const fleet_struct = packed struct {
@@ -289,7 +285,50 @@ pub const fleet_struct = packed struct {
     status: u8, // status
     legion: u8, // legions on board
     men_per_ship: u8, // men per ship
-    _padding: u8
+    _padding: u8,
+
+    pub fn has_legion(self: *const @This()) bool {
+        return self.legion != NONE;
+    }
+
+    pub fn remove_legion(self: *@This()) void {
+        self.legion = NONE;
+    }
+
+    pub fn get_status(self: *const @This()) UnitStatus {
+        return @enumFromInt(self.status);
+    }
+
+    pub fn set_status(self: *@This(), status: UnitStatus) void {
+        self.status = @intFromEnum(status);
+    }
+
+    pub fn get_ship_number(self: *const @This(), type_number: u8) u16 {
+        if (type_number == 0) return self.triremes;
+        if (type_number == 1) return self.quinqueremes;
+        return self.galleons;
+    }
+
+    pub fn set_ship_number(self: *@This(), type_number: u8, amount: u16) void {
+        if (type_number == 0) {
+            self.triremes = amount;
+            return;
+        }
+        if (type_number == 1) {
+            self.quinqueremes = amount;
+            return;
+        }
+        self.galleons = amount;
+        return;
+    }
+
+    pub fn get_number_of_ships(self: *const @This()) u16 {
+        return self.triremes + self.quinqueremes + self.galleons;
+    }
+
+    pub fn exists(self: *const @This()) bool {
+        return self.get_status() != .none;
+    }
 };
 
 pub const enemy_struct = packed struct {
@@ -320,6 +359,5 @@ pub const enemy_struct = packed struct {
 
 // ---- record and table addresses ----
 pub fn LEG(i: i32, f: u32) u32 { return LEGIONS +% 20 *% @as(u32, @intCast(i)) +% @as(u32, @intCast(f)); }
-pub fn FLT(i: i32, f: u32) u32 { return FLEETS +% 12 *% @as(u32, @intCast(i)) +% @as(u32, @intCast(f)); }
 pub fn LOC_X(l: i32) u32 { return LOC_XY +% 4 *% @as(u32, @intCast(l)); }
 pub fn LOC_Y(l: i32) u32 { return LOC_XY +% 2 +% 4 *% @as(u32, @intCast(l)); }

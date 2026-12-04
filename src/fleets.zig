@@ -71,18 +71,8 @@ fn seaOf(p: i32) i32 { // root 0x2A05
     const n: i32 = data_import.get_neighbours(p)[0];
     return if (n >= ds.FIRST_SEA and n != ds.NONE) n else ds.NONE;
 }
-/// The number of ships of type t in fleet f.
-fn ships(f: i32, t: i32) u16 {
-    return E.dsU16(ds.FLT(f, ds.FL_SHIPS + 2 * @as(u32, @intCast(t))));
-}
-/// All ships of fleet f.
-fn allShips(f: i32) u32 {
-    return @as(u32, E.dsU16(ds.FLT(f, ds.FL_TRIREMES))) + E.dsU16(ds.FLT(f, ds.FL_QUINQUEREMES)) + E.dsU16(ds.FLT(f, ds.FL_GALLEONS));
-}
-/// Fleet f exists.
-fn exists(f: i32) bool {
-    return E.fleetStatus(f) != .none;
-}
+
+
 /// DGROUP address of field `off` of ship type t.
 fn shipType(t: i32, off: u32) u32 {
     return ds.SHIP_TYPES + off + ds.SHIP_TYPE_SIZE * @as(u32, @intCast(t));
@@ -94,13 +84,14 @@ fn shipType(t: i32, off: u32) u32 {
 fn shipScreen(f: i32) void { // root 0x2A30
     E.uiWaitRelease();
     var t: i32 = 0;
+    const fleet = data_import.get_fleet(f);
     while (t < ds.N_SHIP_TYPES) : (t += 1) { // "Triremes:\n 12 ships"
         const item = E.dsU16(M_SHIPS + ds.MENU_ITEMS) + ds.MITEM_SIZE * @as(u32, @intCast(t)) + ds.MITEM_TEXT;
         const s = E.dsMut(E.dsU16(item));
         const len = E.dsStr(E.dsU16(item)).len;
         const sp = std.mem.indexOfScalar(u8, s[0..len], ' ') orelse continue;
         var b: E.Text(SHIP_TEXT_SIZE) = .{};
-        _ = b.d(ships(f, t)).append(text_import.get_fixed_string(sttx.STR_SHIPS_SUFFIX));
+        _ = b.d(fleet.get_ship_number(@intCast(t))).append(text_import.get_fixed_string(sttx.STR_SHIPS_SUFFIX));
         _ = b.z();
         @memcpy(s[sp + 1 ..][0 .. b.len + 1], b.buf[0 .. b.len + 1]);
     }
@@ -157,7 +148,8 @@ fn buyShips(f: i32, t: i32, start: u32) void { // root 0x26CE
     E.gfxSaveRect(BUY_X0, BUY_Y0, BUY_X1, BUY_Y1);
     buyBox(t);
     const cost: u32 = E.dsU8(shipType(t, ds.SHIP_COST_OFF));
-    var cnt: u32 = ships(f, t);
+    var fleet = data_import.get_fleet(f);
+    var cnt: u32 = fleet.get_ship_number(@intCast(t));
     var money: u32 = E.dsU16(ds.TALENTS);
     var d: i32 = 0;
     var done = false;
@@ -173,7 +165,8 @@ fn buyShips(f: i32, t: i32, start: u32) void { // root 0x26CE
         switch (buyInput(M_BUY)) {
             .ok => {
                 s_bought[ti] +%= du;
-                E.dsW16(ds.FLT(f, ds.FL_SHIPS + 2 * @as(u32, @intCast(t))), ships(f, t) +% du);
+                fleet.set_ship_number(@intCast(t), fleet.get_ship_number(@intCast(t)) +% du);
+                data_import.write_fleet(f, fleet);
                 E.dsW16(ds.TALENTS, @truncate(money));
                 done = true;
             },
@@ -206,23 +199,25 @@ pub fn buildFleet(p: i32) void { // root 0x2456
     const port: u8 = data_import.get_neighbours(p)[0];
     var f: i32 = 0;
     while (f < ds.N_ROMAN_FLEETS) : (f += 1) {
-        if (exists(f)) count += 1;
+        if (data_import.get_fleet(f).exists()) count += 1;
     }
     var slot: i32 = 0;
     while (slot < ds.N_ROMAN_FLEETS) : (slot += 1) { // a fleet already in our sea gets the ships
-        if (port == E.dsU8(ds.FLT(slot, ds.FL_SEA)) and exists(slot)) {
+        const slot_fleet = data_import.get_fleet(slot);
+        if (port == slot_fleet.sea and slot_fleet.exists()) {
             here = slot;
             break;
         }
     }
     if (here == ds.NONE) {
         slot = 0;
-        while (slot < ds.N_ROMAN_FLEETS and exists(slot)) slot += 1;
+        while (slot < ds.N_ROMAN_FLEETS and data_import.get_fleet(slot).exists()) slot += 1;
     }
     var enemy = false;
     f = ds.FIRST_ENEMY_FLEET;
     while (f < ds.N_FLEETS) : (f += 1) {
-        if (port == E.dsU8(ds.FLT(f, ds.FL_SEA)) and exists(f)) enemy = true;
+        const fleet = data_import.get_fleet(f);
+        if (port == fleet.sea and fleet.exists()) enemy = true;
     }
     const allowed: i32 = E.dsU8(ds.FLEET_LIMIT + @as(u32, E.dsU8(ds.RANK)));
     if (sea == ds.NONE) return E.messageBox(text_import.get_fixed_string(sttx.STR_THERE_IS_NO_OCEAN_HERE));
@@ -231,10 +226,11 @@ pub fn buildFleet(p: i32) void { // root 0x2456
     if (count == ds.N_ROMAN_FLEETS and here == ds.NONE) return E.messageBox(text_import.get_fixed_string(sttx.STR_ALL_FLEETS_HAVE_BEEN_BUILT));
     if (allowed <= count and here == ds.NONE) return E.messageBox(text_import.get_fixed_string(sttx.STR_NO_MORE_FLEETS_AT_RANK));
     shipScreen(slot);
-    const old = allShips(slot);
+    var slot_fleet = data_import.get_fleet(slot);
+    const old = slot_fleet.get_number_of_ships();
     var was: [ds.N_SHIP_TYPES]u32 = undefined;
     for (0..ds.N_SHIP_TYPES) |t| {
-        was[t] = ships(slot, @intCast(t));
+        was[t] = data_import.get_fleet(slot).get_ship_number(@intCast(t));
         s_bought[t] = 0;
     }
     while (true) {
@@ -245,15 +241,20 @@ pub fn buildFleet(p: i32) void { // root 0x2456
         E.menuHilite(M_SHIPS, r, 0);
         E.menuActivate(M_SHIPS);
     }
-    const total = allShips(slot);
+    slot_fleet = data_import.get_fleet(slot);
+    const total = slot_fleet.get_number_of_ships();
     if (here == ds.NONE) {
         if (total != 0) { // a new fleet is launched
-            E.setFleetStatus(slot, .forming);
-            E.dsW8(ds.FLT(slot, ds.FL_LEGION), ds.NONE);
-            E.dsW8(ds.FLT(slot, ds.FL_HOME), @intCast(p));
-            E.dsW8(ds.FLT(slot, ds.FL_SEA), @intCast(sea));
+            slot_fleet.set_status(.forming);
+            slot_fleet.remove_legion();
+            slot_fleet.home = @intCast(p);
+            slot_fleet.sea = @intCast(sea);
+            data_import.write_fleet(slot, slot_fleet);
         }
-    } else if (old < total) E.setFleetStatus(slot, .forming); // forming again
+    } else if (old < total) {
+        slot_fleet.set_status(.forming);  // forming again
+        data_import.write_fleet(slot, slot_fleet);
+    }
 }
 
 // ---- fleet lists ----
@@ -265,12 +266,13 @@ fn localFleets(sea: i32) i32 { // root 0x2D5E
     s_ready = 0;
     var f: i32 = 0;
     while (f < ds.N_ROMAN_FLEETS) : (f += 1) {
-        if (!exists(f)) continue;
+        const fleet = data_import.get_fleet(f);
+        if (!fleet.exists()) continue;
         s_total += 1;
-        if (E.dsU8(ds.FLT(f, ds.FL_SEA)) != sea) continue;
+        if (fleet.sea != sea) continue;
         s_local[n] = @intCast(f);
         n += 1;
-        if (E.fleetStatus(f) == .ready) s_ready += 1;
+        if (fleet.get_status() == .ready) s_ready += 1;
     }
     return @intCast(n);
 }
@@ -279,12 +281,13 @@ fn localFleets(sea: i32) i32 { // root 0x2D5E
 fn fleetRow(f: i32, y: i32) void { // root 0x2E94
     G.g_text_color = E.COL_BLACK;
     E.textDraw(fleetName(f), COLUMN_NAME, y);
-    numRight(E.dsU16(ds.FLT(f, ds.FL_TRIREMES)), COLUMN_TRI, y);
-    numRight(E.dsU16(ds.FLT(f, ds.FL_QUINQUEREMES)), COLUMN_QUIN, y);
-    numRight(E.dsU16(ds.FLT(f, ds.FL_GALLEONS)), COLUMN_GAL, y);
-    const i = E.dsU8(ds.FLT(f, ds.FL_LEGION));
-    E.textDrawCentered(if (i == ds.NONE) text_import.get_fixed_string(sttx.STR_NONE) else E.roman(E.dsU8(ds.LEG(i, ds.LG_NUMBER))), COLUMN_LEGION, y);
-    E.textDrawCentered(E.dsStr(E.dsU16(ds.UNIT_STATUS_NAMES + 2 * @as(u32, @intFromEnum(E.fleetStatus(f))))), COLUMN_STATUS, y);
+    const fleet = data_import.get_fleet(f);
+    numRight(fleet.triremes, COLUMN_TRI, y);
+    numRight(fleet.quinqueremes, COLUMN_QUIN, y);
+    numRight(fleet.galleons, COLUMN_GAL, y);
+    const i = fleet.legion;
+    E.textDrawCentered(if (!fleet.has_legion()) text_import.get_fixed_string(sttx.STR_NONE) else E.roman(E.dsU8(ds.LEG(i, ds.LG_NUMBER))), COLUMN_LEGION, y);
+    E.textDrawCentered(E.dsStr(E.dsU16(ds.UNIT_STATUS_NAMES + 2 * @as(u32, @intFromEnum(fleet.get_status())))), COLUMN_STATUS, y);
 }
 
 /// Shows the list of Roman fleets in a sea at the top of the map.
@@ -320,7 +323,7 @@ fn selectFleet(sea: i32) i32 { // root 0x2C6D
     if (n == 0) return ds.NONE;
     n = @min(n, MAX_SHOWN);
     E.dsW8(M_SELECT + ds.MENU_COUNT, @intCast(n));
-    if (n > 1 or E.fleetStatus(s_local[0]) != .ready)
+    if (n > 1 or data_import.get_fleet(s_local[0]).get_status() != .ready)
         localList(sea, if (s_ready != 0) sttx.STR_SELECT_FLEET else 0);
     if (n > 1 and s_ready != 0) {
         E.menuActivate(M_SELECT);
@@ -328,14 +331,14 @@ fn selectFleet(sea: i32) i32 { // root 0x2C6D
             const k = E.menuRun(M_SELECT);
             if (k == E.MENU_CANCEL) {
                 r = ds.NONE;
-            } else if (E.fleetStatus(s_local[@intCast(k)]) == .ready) {
+            } else if (data_import.get_fleet(s_local[@intCast(k)]).get_status() == .ready) {
                 r = s_local[@intCast(k)];
             } else E.messageBox(text_import.get_fixed_string(sttx.STR_FLEET_HAS_ALREADY_ACTED_THIS)); // already acted
         }
         E.menuDim(M_SELECT);
     } else {
         r = s_local[0];
-        if (E.fleetStatus(r) != .ready) {
+        if (data_import.get_fleet(r).get_status() != .ready) {
             E.messageBox(E.dsStr(if (n > 1) sttx.STR_ALL_FLEETS_HERE_HAVE_ACTED else sttx.STR_FLEET_HAS_ALREADY_ACTED_THIS));
             r = ds.NONE;
         }
@@ -374,7 +377,7 @@ pub fn fleetListAll() void { // root 0x2FD4
     y += 2 * h;
     var f: i32 = 0;
     while (f < ds.N_ROMAN_FLEETS) : (f += 1) {
-        if (!exists(f)) continue;
+        if (!data_import.get_fleet(f).exists()) continue;
         y += h;
         fleetRow(f, y);
     }
@@ -400,7 +403,8 @@ fn armiesAtSea(f: i32, q: i32) bool { // root 0x4AFA
 fn fleetsAtSea(f: i32, q: i32) bool { // ovl5 0xB110
     var e: i32 = ds.FIRST_ENEMY_FLEET;
     while (e < ds.N_FLEETS) : (e += 1) {
-        if (E.dsU8(ds.FLT(e, ds.FL_SEA)) != q or !exists(e)) continue;
+        const fleet = data_import.get_fleet(e);
+        if (fleet.sea != q or !fleet.exists()) continue;
         if (!E.battleNaval(f, e, -1).enemy_gone) return false;
     }
     return true;
@@ -408,7 +412,8 @@ fn fleetsAtSea(f: i32, q: i32) bool { // ovl5 0xB110
 
 /// Moves a fleet to a neighbouring sea chosen on the map, fighting what is there.
 fn moveFleet(f: i32) void { // root 0x2B3E
-    const loc: i32 = E.dsU8(ds.FLT(f, ds.FL_SEA));
+    var fleet = data_import.get_fleet(f);
+    const loc: i32 = fleet.sea;
     var nb: [ds.N_NEIGHBOURS]i32 = undefined;
     const neighbours = data_import.get_neighbours(loc);
     for (&nb, 0..) |*n, k| {
@@ -431,11 +436,14 @@ fn moveFleet(f: i32) void { // root 0x2B3E
         if (q < ds.FIRST_SEA or q == ds.NONE) continue;
         for (nb) |n| {
             if (n != q) continue;
-            E.setFleetStatus(f, .moved);
+            fleet.set_status(.moved);
+            data_import.write_fleet(f, fleet);
             if (armiesAtSea(f, q) and fleetsAtSea(f, q)) {
-                E.dsW8(ds.FLT(f, ds.FL_SEA), @intCast(q));
-                const i = E.dsU8(ds.FLT(f, ds.FL_LEGION));
-                if (i != ds.NONE) E.dsW8(ds.LEG(i, ds.LG_LOCATION), @intCast(q));
+                fleet = data_import.get_fleet(f);
+                fleet.sea = @intCast(q);
+                data_import.write_fleet(f, fleet);
+                const i = fleet.legion;
+                if (fleet.has_legion()) E.dsW8(ds.LEG(i, ds.LG_LOCATION), @intCast(q));
             }
             done = true;
             break;

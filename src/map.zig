@@ -73,8 +73,9 @@ fn drawEndTurn() void { // root 0x4AC6
 fn drawFleets() void { // root 0x2AF6
     var i: i32 = 0;
     while (i < ds.N_FLEETS) : (i += 1) {
-        if (E.fleetStatus(i) == .none) continue;
-        drawAtLocation(if (i < ds.N_ROMAN_FLEETS) SPR_FLEET else SPR_ENEMY_FLEET, E.dsU8(ds.FLT(i, ds.FL_SEA)));
+        const fleet = data_import.get_fleet(i);
+        if (fleet.get_status() == .none) continue;
+        drawAtLocation(if (i < ds.N_ROMAN_FLEETS) SPR_FLEET else SPR_ENEMY_FLEET, fleet.sea);
     }
 }
 
@@ -167,7 +168,8 @@ fn click(in: E.Input, mx: i32, my: i32) void {
         var f: i32 = ds.NONE;
         var i: i32 = 0;
         while (i < ds.N_FLEETS) : (i += 1) {
-            if (E.dsU8(ds.FLT(i, ds.FL_SEA)) == p and E.fleetStatus(i) != .none) f = i;
+            const fleet = data_import.get_fleet(i);
+            if (fleet.sea == p and fleet.get_status() != .none) f = i;
         }
         if (f != ds.NONE and in == .right) {
             E.legionSelectMove(p); // legions on board
