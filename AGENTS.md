@@ -1,0 +1,128 @@
+# AGENTS.md
+
+Guidance for AI agents and new contributors working on OpenCent.
+
+## What this is
+
+OpenCent is a native reimplementation of the 1990 DOS game *Centurion: Defender of Rome*,
+written in Zig. It is a close port of the original machine code: the game logic, its
+arithmetic and even its quirks follow the original, so that a scripted game produces exactly
+the same frames and audio as the reference. The program needs the original game files at run
+time (`OVL0.OVL`, the `.DIR`/`.DAT` archives); they are **not** part of this repository.
+
+- Never commit game files or save games (`*.OVL`, `*.CSV`, archives); `.gitignore` excludes them.
+- Never write into a real game folder. The tests copy or link the files into a temporary folder.
+- The maintainer commits and pushes; do not commit unless asked.
+
+## Toolchain and commands
+
+Zig **0.17** (the build file does not work with older versions). SDL2 for the windowed build
+(Linux: pkg-config; Windows: `-Dsdl2=DIR`, see the header of `build.zig`).
+
+```
+zig build                    # opencent (SDL2) in zig-out/bin
+zig build headless           # opencent-headless: no SDL, virtual time, scripted input (tests)
+zig build check              # type-check every declaration, also code the game never calls
+zig build run -- GAME_DIR [--skip-intro] [--load N]
+zig build release            # stripped ReleaseFast builds for all targets in zig-out/release
+python tests/regress.py zig-out/bin/opencent-headless GAME_DIR   # regression tests
+```
+
+Run `zig build check` after every change: Zig only analyses reachable code, so `check.zig`
+references every module's declarations. Add new modules to the list in `src/check.zig`.
+
+## Source map (`src/`)
+
+| File | Contents |
+|---|---|
+| `main.zig` | entry point, command line, finds the game folder |
+| `engine.zig` | the facade every game module imports as `E`: re-exports functions of the other modules, shared constants and small types (`Input`, `Dirs`, `MenuStyle`, `NavalResult`, `Text(N)`) |
+| `globals.zig` | all global state: the DGROUP image `s_dg`, the game folder, the language, the game records (`GameState`) |
+| `ds.zig` | DGROUP **addresses** (scalars, tables, strings, menus) and the record **structs** (`province_struct`, `legion_struct`, `fleet_struct`, `enemy_struct`, `commander_struct`) |
+| `constants.zig` | the game's constant **values** (imported as `C`): counts, ids, ranks, limits, colours, the enums of record fields, and read-only tables extracted from the game data (`NEIGHBOURS`, `LOCATION_XY`, `RANK_THRESHOLDS`, ...) |
+| `data.zig` | DGROUP access (`dsU8`/`dsW16`/`dsStr`...), the game records (`get_province` ...), save/load, archives, LZSS, pictures |
+| `text.zig`, `translations/` | translatable texts: `static.zig` (English, defines the ids), `dutch.zig` |
+| `sys.zig` | OS services on the Zig std library (files, env, clock, allocator) |
+| `gfx.zig` | 320x200x8 graphics, pictures, text rendering (UTF-8, composed accented letters) |
+| `ui.zig` | mouse, input, menus, message boxes, save/load/new game, Game Control menu |
+| `map.zig`, `screens.zig` | strategic map; province, Rome and province-list screens |
+| `turn.zig` | End Turn: revolts, enemy armies, events, rank |
+| `legions.zig`, `fleets.zig`, `nego.zig` | legion and fleet menus and moves; audiences with foreign leaders |
+| `battle.zig`, `naval.zig`, `race.zig`, `gladiators.zig`, `games.zig` | the action parts (overlays 2-5) and the end summary |
+| `intro.zig`, `music.zig` | intro and credits; AdLib driver + OPL2 synthesiser |
+| `plat_sdl.zig`, `sdl.zig`, `plat_headless.zig` | platform layers; `build_options.headless` picks one |
+
+## How the game state is organised
+
+- **DGROUP** (`globals.globals.s_dg`) is a 64 KB copy of the original's data segment, loaded
+  from `OVL0.OVL` at start. Most scalars (talents, rank, popularity, prestige ...), menus,
+  strings, fonts and the state of the battles and the race still live here at their original
+  addresses, read and written with `E.dsU8/dsU16/dsS16/dsW8/dsW16` and the names in `ds.zig`.
+- **The game records** (provinces, legions, fleets, enemies, commanders) live in
+  `globals.globals.game` as structs. `data.get_province(p)`, `get_legion(i)`, `get_fleet(f)`,
+  `get_enemy(e)`, `get_commander(c)` return **pointers** to the live record: change fields in
+  place, never keep a copy across a call that may change the record.
+- `data.stateFromDgroup()` fills the structs from DGROUP (after loading the data, a save game
+  or a new game); `data.stateToDgroup()` writes them back (before a save and before a load). The
+  save format is the original's: the blocks listed in `ds.SAVE_TABLE`, byte for byte. A save
+  written by OpenCent must stay identical to one from before a change.
+- Extra records outside the saved tables: legion `C.GARRISON` (12, the Rome garrison) and
+  fleet `C.ARMY_AT_SEA` (6, an enemy army crossing the sea).
+- Packed structs map the original byte layout bit for bit; `legion_struct` is an `extern struct`
+  because it holds the name as `[6]u8` (packed structs cannot hold arrays).
+- Locations 0-26 are provinces, 27-36 seas (`C.FIRST_SEA`). Only provinces have a province
+  record; check the location before calling `get_province`. `C.NONE` (0xFF) marks empty slots
+  and "no legion/fleet/commander"; check before using such a value as an index.
+
+## Texts and translation
+
+- `text.get_fixed_string(.some_id)` returns a text in the current language
+  (`globals.globals.language`). Ids are the field names of `translations/static.zig`'s `Text`
+  struct, whose defaults are the original English texts.
+- A translation is a `static.Text` value that sets the fields it translates; missing fields
+  stay English and a wrong id is a compile error. To add a language: copy `dutch.zig`, add the
+  language to `Language` in `globals.zig` and a line in `get_fixed_string`.
+- File names (`"coloseum.cbm"`, `"galleys.lzw"` ...) are plain literals in the code and must
+  never be translated.
+- Not yet translatable: name tables (provinces, leaders, ranks ...), menu items and titles, and
+  the modules' own messages; they are still read from DGROUP (`E.dsStr`).
+
+## Faithfulness rules
+
+- Comments name the original code and data: `root 0x09BA`, `ovl5 0xB15A`, `DS:0x634A`. Keep
+  them when refactoring.
+- The original's 16-bit arithmetic is reproduced on purpose (`@truncate`, `+%`, `u16of`,
+  `u8of`, signed bytes via `@bitCast`). Do not "simplify" it into wider or checked arithmetic;
+  results would change.
+- Known bugs of the original are kept and commented ("the original ..."). Where it read past a
+  table (the tribute total reads province 27), the code still reads the same DGROUP byte.
+- Use wide types (`u32`/`i32`) for sums of record fields; `u8`/`u16`/`i8` arithmetic overflows
+  and panics in safe builds.
+
+## Testing
+
+- `tests/regress.py` runs every scenario in `tests/scenarios.txt` with the headless build in a
+  temporary folder and compares FNV hashes of all frames and all audio with
+  `tests/expected.txt`. Options: `--only NAME...`, `--frames`, `--update` (only for intended
+  changes to output).
+- `setup` plays a new game and saves slot 9 (`8.CSV`); the other scenarios `--load 8`.
+- Scenarios are deterministic (`CENT_SEED=1`). Input is scripted with `CENT_EVENTS`
+  (`t:kNN` key, `t:cX,Y` click, `t:rX,Y` right click, `t:hN` hold direction bits),
+  `CENT_EXIT_AT` ends the run, `CENT_SHOT=t1,t2` writes screenshots, `CENT_RUN=end_summary`
+  starts a part directly. See the header of `plat_headless.zig`.
+- Test a ReleaseSafe build (`zig build headless -Doptimize=ReleaseSafe`): it catches overflows
+  and out-of-range indexes. Debug and ReleaseFast must give the same hashes.
+- A refactoring must keep all hashes identical. The tests do not reach every code path (storms,
+  revolts, retreats ...), so review such changes against the previous code as well.
+- With the language set to Dutch the hashes differ; run the tests in English.
+
+## Code conventions
+
+- Functions camelCase, types PascalCase, constants and DGROUP addresses UPPER_CASE; module
+  state uses an `s_` prefix, the record structs and their accessors use snake_case.
+- Ids and indexes of records are `i32` (as the game stores them, cast with `@intCast`), record
+  field offsets `u32`, array slots `usize`.
+- Prefer enums and packed structs for discrete values (`C.ProvinceStatus`, `E.Dirs` ...);
+  enums read from game data are non-exhaustive (`_`) so any byte stays valid.
+- No libc in the headless build; use `sys.zig` and the Zig std library.
+- Comments in plain English; keep the `//!` header of each file up to date.
