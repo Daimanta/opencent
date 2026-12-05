@@ -6,6 +6,8 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const game = &@import("globals.zig").globals.game;
+const data_import = @import("data.zig");
 const C = @import("constants.zig");
 const sys = @import("sys.zig");
 const text_import = @import("text.zig");
@@ -88,7 +90,6 @@ const CROWD_FRAME = 0x8418; // u16
 const PLACE_COLOURS = 0x87DE; // u16 text colour by place
 const HORSES_BY_TYPE = 0x87E6; // u8 {40, 30, 20}
 const CRASH_CHANCE = 0x87EA; // u8 by type
-const ODDS_BY_TYPE = 0x87EE; // u8 {1, 2, 3}
 const COST_BY_TYPE = 0x87F2; // u8 {5, 10, 20}
 const CHARIOT_PIC = 0x87F6; // u8 frame by type
 const STRENGTH_BY_TYPE = 0x87FA; // u8 {10, 15, 20}
@@ -111,7 +112,6 @@ const MOUSE_CENTRE_X = 0x8A9A;
 const MOUSE_CENTRE_Y = 0x8A9C;
 const MOUSE_MOVED = 0x8A9E;
 const LANE_SLOWDOWN = 0x8AA0; // u8 by lane
-const AI_SKILL = 0x8BA6; // u8 0x4B..0x5F
 const DODGE_DIR = 0x8BA8; // u8 Command per chariot: held while DODGE_TIMER runs
 const DODGE_TIMER = 0x8BAC; // u8 per chariot
 const SPECK_MASKS = 0x8BB8; // u16 bottom clip masks
@@ -124,9 +124,6 @@ const BRIBES = 0xAABA; // u8 drivers bribed
 const TALENTS_LEFT = 0xAABC;
 const AI_TARGET = 0xAABE; // u8 per chariot: target speed in a turn
 const AI_SKILL_OF = 0xAAC2; // u8 per chariot
-const BET_WINNINGS = 0xC096; // u32 (end summary)
-const RACES_ENTERED = 0xC102;
-const RACES_WON = 0xC104;
 const HUD_SPEED = 0xC32E; // u16 0xFFFF = redraw
 const HUD_HORSES = 0xC330;
 const HUD_LAPS = 0xC332;
@@ -164,7 +161,6 @@ const NOT_FINISHED = 0xFFFF; // FIN()
 const FONT_HUD = 0xA3B4; // the small font of the S / H / C bars
 const MOUSE_HOME_X = 0xA0; // mouse steering re-centres here
 const MOUSE_HOME_Y = 0x64;
-const PROVINCE_UNREST_0 = 0x527E; // province 0's unrest (PROVINCES + PV_UNREST)
 /// Neighbour slot s (D611: 2 bytes per probe).
 fn NB(s: i32) u32 {
     return 0xC344 +% 2 *% @as(u32, @intCast(s));
@@ -236,6 +232,13 @@ fn setLastCmd(i: i32, c: Command) void {
 }
 fn setDodge(ui: u32, c: Command) void {
     E.dsW8(DODGE_DIR + ui, @intFromEnum(c));
+}
+/// The low 8 / 16 bits of v, like the original's byte and word stores.
+fn t8(v: i64) u8 {
+    return @truncate(@as(u64, @bitCast(v)));
+}
+fn t16(v: i64) u16 {
+    return @truncate(@as(u64, @bitCast(v)));
 }
 fn W16(a: u32, v: i64) void {
     E.dsW16(a, @truncate(@as(u64, @bitCast(v))));
@@ -1170,7 +1173,7 @@ fn newOpponent(i: i32) void { // 0xDA8A
     W8(CH(i, CF_TYPE), E.rng(3));
     const st = E.rng(4);
     W8(AI_STYLE + ui, if (st == 3) 1 else st);
-    W8(AI_SKILL_OF + ui, E.rng(0xB) + U8(AI_SKILL) - 5);
+    W8(AI_SKILL_OF + ui, E.rng(0xB) + @as(i32, game.race_skill) - 5);
 }
 
 /// u16 string pointer number i of a table at DS:table.
@@ -1449,27 +1452,27 @@ fn loadAll() bool { // 0xBC45 + 0xBDD4
 
 /// Shows the talents in the Rome panel as if `shown` were the current amount.
 fn showMoney(shown: i32) void { // 0x3510 + 0x6F30(0) + 0x44E3
-    const t = U16(ds.TALENTS);
-    W16(ds.TALENTS, shown);
+    const t = @as(i32, game.talents);
+    game.talents = t16(shown);
     E.provinceInfoRefresh(0);
-    W16(ds.TALENTS, t);
+    game.talents = t16(t);
 }
 
 /// The Skulduggery menu: bribe a driver, drug the horses, ask the Vestals.
 fn skulduggery() void { // 0xC760
-    const saved = U16(ds.TALENTS);
+    const saved = @as(i32, game.talents);
     var spent: i32 = 0;
     var done = false;
-    W16(ds.TALENTS, U16(TALENTS_LEFT));
+    game.talents = t16(U16(TALENTS_LEFT));
     E.menuDraw(M_SKULDUGGERY, .panel);
     while (!done and !E.intro_vars.g_quit) {
-        showMoney(U16(ds.TALENTS));
+        showMoney(@as(i32, game.talents));
         const r = E.menuSelect(Skulduggery, M_SKULDUGGERY);
         switch (r) {
             .bribe => blk: {
-                if (U16(ds.TALENTS) < BRIBE_COST) break :blk E.messageBox(tableStr(MSG_NO_TALENTS, 0));
+                if (@as(i32, game.talents) < BRIBE_COST) break :blk E.messageBox(tableStr(MSG_NO_TALENTS, 0));
                 if (U8(BRIBES) >= 3) break :blk E.messageBox(text_import.get_fixed_string(.all_opponents_bribed));
-                W16(ds.TALENTS, U16(ds.TALENTS) - BRIBE_COST);
+                game.talents -%= BRIBE_COST;
                 spent += BRIBE_COST;
                 var buf: E.Text(128) = .{};
                 _ = buf.append(tableStr(COLOUR_NAMES, U8(BRIBES))).append(tableStr(MSG_BRIBED, 0));
@@ -1479,19 +1482,19 @@ fn skulduggery() void { // 0xC760
                 E.messageBox(buf.z());
             },
             .herbs => blk: {
-                if (U16(ds.TALENTS) < HERBS_COST) break :blk E.messageBox(tableStr(MSG_NO_TALENTS, 0));
+                if (@as(i32, game.talents) < HERBS_COST) break :blk E.messageBox(tableStr(MSG_NO_TALENTS, 0));
                 if (U16(HERBS_USED) != 0) break :blk E.messageBox(tableStr(MSG_ONLY_ONCE, 0));
                 W16(HERBS_USED, C.FLAG_ON);
-                W16(ds.TALENTS, U16(ds.TALENTS) - HERBS_COST);
+                game.talents -%= HERBS_COST;
                 spent += HERBS_COST;
                 E.messageBox(tableStr(MSG_HERBS, 0));
                 W8(CH(PLAYER, CF_MAX_SPEED), U8(CH(PLAYER, CF_MAX_SPEED)) + E.rng(10));
             },
             .vestals => blk: {
-                if (U16(ds.TALENTS) < VESTALS_COST) break :blk E.messageBox(tableStr(MSG_NO_TALENTS, 0));
+                if (@as(i32, game.talents) < VESTALS_COST) break :blk E.messageBox(tableStr(MSG_NO_TALENTS, 0));
                 if (U16(VESTALS_USED) != 0) break :blk E.messageBox(tableStr(MSG_ONLY_ONCE, 0));
                 W16(VESTALS_USED, C.FLAG_ON);
-                W16(ds.TALENTS, U16(ds.TALENTS) - VESTALS_COST);
+                game.talents -%= VESTALS_COST;
                 spent += VESTALS_COST;
                 E.messageBox(tableStr(MSG_VESTALS, 0));
                 W8(CH(PLAYER, CF_HORSES), U8(CH(PLAYER, CF_HORSES)) + E.rng(10) + 10);
@@ -1500,8 +1503,8 @@ fn skulduggery() void { // 0xC760
         }
         if (@intFromEnum(r) != E.MENU_CANCEL) E.menuHilite(M_SKULDUGGERY, @intFromEnum(r), 0);
     }
-    W16(TALENTS_LEFT, U16(ds.TALENTS));
-    W16(ds.TALENTS, saved - spent);
+    W16(TALENTS_LEFT, @as(i32, game.talents));
+    game.talents = t16(saved - spent);
 }
 
 /// The betting menu: bet in steps of 10 talents, up to 100.
@@ -1509,15 +1512,15 @@ fn betting() void { // 0xC8BE
     var done = false;
     E.menuDraw(M_BET, .panel);
     while (!done and !E.intro_vars.g_quit) {
-        W16(TALENTS_LEFT, U16(ds.TALENTS) - U16(BET));
+        W16(TALENTS_LEFT, @as(i32, game.talents) - U16(BET));
         showMoney(U16(TALENTS_LEFT));
         var buf: E.Text(80) = .{};
         _ = buf.append(text_import.get_fixed_string(.your_bet)).d(U16(BET)).append(text_import.get_fixed_string(.talents_odds))
-            .d(U8(ODDS_BY_TYPE + @as(u32, @intCast(U8(CH(PLAYER, CF_TYPE)))))).append(text_import.get_fixed_string(.to_1));
+            .d(game.race_odds[@intCast(U8(CH(PLAYER, CF_TYPE)))]).append(text_import.get_fixed_string(.to_1));
         G.g_color = C.PANEL_COLOR;
         E.gfxFillRect(0x0A, 0x96, 0x91, 0xB4);
         E.textDrawCentered(buf.z(), 0x4E, 0x96);
-        const lim = @min(U16(ds.TALENTS), BET_MAX);
+        const lim = @min(@as(i32, game.talents), BET_MAX);
         const r = E.menuRun(M_BET);
         switch (r) {
             0 => W16(BET, addCap(U16(BET), BET_STEP, lim)),
@@ -1545,12 +1548,12 @@ fn chooseAndPrepare() bool {
         if (E.intro_vars.g_quit) r = E.MENU_CANCEL;
         if (r >= 0 and r <= 2) {
             const cost = U8(COST_BY_TYPE + @as(u32, @intCast(r)));
-            if (cost > U16(ds.TALENTS)) {
+            if (cost > @as(i32, game.talents)) {
                 E.messageBox(tableStr(MSG_NO_TALENTS, 0));
                 continue;
             }
             W8(CH(PLAYER, CF_TYPE), r);
-            W16(ds.TALENTS, U16(ds.TALENTS) - cost);
+            game.talents = t16(@as(i32, game.talents) - cost);
             G.g_color = BACK;
             E.gfxFillRect(6, 0x59, 0x9D, 0xC7);
             roster(3);
@@ -1580,7 +1583,7 @@ fn chooseAndPrepare() bool {
         W16(LAT(i), ((r4 + i) & 3) * 0x46);
         W16(SY(i), 0x64);
     }
-    W16(TALENTS_LEFT, U16(ds.TALENTS));
+    W16(TALENTS_LEFT, @as(i32, game.talents));
     W8(BRIBES, 0);
     W16(BET, 0);
     W16(VESTALS_USED, 0);
@@ -1588,7 +1591,7 @@ fn chooseAndPrepare() bool {
     var go = false;
     while (!go) { // preparations
         if (E.intro_vars.g_quit) return false;
-        W16(TALENTS_LEFT, U16(ds.TALENTS) - U16(BET));
+        W16(TALENTS_LEFT, @as(i32, game.talents) - U16(BET));
         showMoney(U16(TALENTS_LEFT));
         E.menuDraw(M_PREPARE, .panel);
         switch (E.menuSelect(Prepare, M_PREPARE)) {
@@ -1609,11 +1612,11 @@ fn prepare() bool { // 0xC30E
     circus();
     var i: i32 = 0;
     while (i < N_CHARIOTS) : (i += 1) {
-        if (U16(ROSTER_TURN) != U16(ds.TURNS)) newOpponent(i);
+        if (U16(ROSTER_TURN) != @as(i32, game.turns)) newOpponent(i);
         W16(CH(i, CF_ACTIVE), C.FLAG_ON);
         W16(WHIPT(i), U16(FRAME));
     }
-    W16(ROSTER_TURN, U16(ds.TURNS));
+    W16(ROSTER_TURN, @as(i32, game.turns));
     i = 0;
     while (i < PLAYER) : (i += 1) roster(i);
     W8(CH(PLAYER, CF_HOME), 0);
@@ -1624,7 +1627,7 @@ fn prepare() bool { // 0xC30E
         E.picFree(&s_circus);
         return false;
     }
-    W16(ds.TALENTS, U16(ds.TALENTS) - U16(BET));
+    game.talents = t16(@as(i32, game.talents) - U16(BET));
     parade();
     E.gfxTargetScreen();
     circus();
@@ -1652,8 +1655,8 @@ fn prepare() bool { // 0xC30E
     G.g_color = BACK;
     E.gfxFillRect(0, VIEW_Y0, E.SCR_W - 1, VIEW_Y1);
     E.gfxTargetScreen();
-    W16(RACES_ENTERED, U16(RACES_ENTERED) + 1); // races entered
-    W16(ds.GAMES_HELD, U16(ds.GAMES_HELD) + 1); // games held
+    game.races_entered +%= 1; // races entered
+    game.games_held +%= 1; // games held
     return true;
 }
 
@@ -1696,30 +1699,30 @@ fn result() void {
     for (ord, 0..) |o, n| {
         if (o == PLAYER) place = @intCast(n);
     }
-    const odds: u32 = ODDS_BY_TYPE + @as(u32, @intCast(U8(CH(PLAYER, CF_TYPE))));
+    const odds = &game.race_odds[@intCast(U8(CH(PLAYER, CF_TYPE)))]; // the odds of our chariot type
     if (U16(FIN(PLAYER)) == NOT_FINISHED) {
         E.messageBox(tableStr(MSG_DID_NOT_FINISH, 0)); // "You Failed To Finish"
-        if (U8(odds) < 5) W8(odds, U8(odds) + 1);
+        if (odds.* < 5) odds.* += 1;
     } else {
         E.messageBox(tableStr(MSG_PLACE, place));
         switch (place) {
             0 => {
                 E.prestige(10);
-                W8(ds.POPULARITY, addCap(U8(ds.POPULARITY), 1, 100));
-                const win: u32 = @intCast((U8(odds) + 1) * U16(BET));
-                W16(ds.TALENTS, @as(i64, U16(ds.TALENTS)) + win);
-                add32(BET_WINNINGS, win);
-                if (U8(odds) > 1) W8(odds, U8(odds) - 1);
-                W16(RACES_WON, U16(RACES_WON) + 1); // races won
+                game.popularity = t8(addCap(@as(i32, game.popularity), 1, 100));
+                const win: u32 = @intCast((@as(i32, odds.*) + 1) * U16(BET));
+                game.talents = t16(@as(i64, game.talents) + win);
+                game.bet_winnings +%= win;
+                if (odds.* > 1) odds.* -= 1;
+                game.races_won +%= 1; // races won
                 victory(0);
             },
             1 => E.prestige(5),
             else => {
                 if (place == 2) E.prestige(1);
-                if (U8(odds) < 5) W8(odds, U8(odds) + 1);
+                if (odds.* < 5) odds.* += 1;
             },
         }
-        var sk = U8(AI_SKILL) + S8(SKILL_BY_PLACE + @as(u32, @intCast(place)));
+        var sk = @as(i32, game.race_skill) + S8(SKILL_BY_PLACE + @as(u32, @intCast(place)));
         switch (E.difficulty(.race)) {
             0 => sk -= 3,
             1 => sk += 3,
@@ -1727,11 +1730,11 @@ fn result() void {
             else => {},
         }
         sk = @as(i8, @bitCast(@as(u8, @truncate(@as(u32, @bitCast(sk))))));
-        W8(AI_SKILL, std.math.clamp(sk, 0x4B, 0x5F));
+        game.race_skill = t8(std.math.clamp(sk, 0x4B, 0x5F));
     }
     if (ord[0] != PLAYER) { // the winner's home province celebrates
-        const u = PROVINCE_UNREST_0 + 32 * @as(u32, @intCast(U8(CH(ord[0], CF_HOME))));
-        W8(u, @max(S8(u) - 10, 1));
+        const home = data_import.get_province(U8(CH(ord[0], CF_HOME)));
+        home.unrest = @intCast(@max(@as(i32, home.unrest) - 10, 1));
     }
 }
 
@@ -1743,7 +1746,7 @@ pub fn chariotRace() void { // ovl4 0xD0BA
         E.musicStop();
         return;
     }
-    W16(ds.LAST_RACE_TURN, U16(ds.TURNS));
+    game.last_race_turn = game.turns;
     W16(HUD_SPEED, 0);
     W16(HUD_CHARIOT, 0);
     W16(HUD_HORSES, 0);
@@ -1800,17 +1803,17 @@ fn summaryBox(s: []const u8) void { // 0xDFA4, one box
 fn summary() void { // 0xDFA4
     var b: E.Text(1200) = .{};
     _ = b.append(text_import.get_fixed_string(.the_making_of_a_conqueror));
-    if (U16(ds.ALLIES) != 0) {
-        _ = b.append(text_import.get_fixed_string(.successfully_negotiated)).d(U16(ds.ALLIES)).append(text_import.get_fixed_string(.alliance));
-        if (U16(ds.ALLIES) != 1) _ = b.append(text_import.get_fixed_string(.plural_s));
+    if (@as(i32, game.allies) != 0) {
+        _ = b.append(text_import.get_fixed_string(.successfully_negotiated)).d(@as(i32, game.allies)).append(text_import.get_fixed_string(.alliance));
+        if (@as(i32, game.allies) != 1) _ = b.append(text_import.get_fixed_string(.plural_s));
         _ = b.append(text_import.get_fixed_string(.comma_newline));
     }
-    const lost: u32 = @bitCast(@as(i32, E.dsS16(ds.BATTLES)) - E.dsS16(ds.VICTORIES));
-    _ = b.append(text_import.get_fixed_string(.won)).d(U16(ds.VICTORIES)).append(text_import.get_fixed_string(.battles_and_lost)).d(lost)
-        .append(text_import.get_fixed_string(.battles_in_which)).d(U32(ds.ROMAN_LOSSES)).append(text_import.get_fixed_string(.legionnaires_were_killed_and)).d(U32(ds.ENEMY_LOSSES))
+    const lost: u32 = @bitCast(@as(i32, game.battles) - game.victories);
+    _ = b.append(text_import.get_fixed_string(.won)).d(@as(i32, game.victories)).append(text_import.get_fixed_string(.battles_and_lost)).d(lost)
+        .append(text_import.get_fixed_string(.battles_in_which)).d(game.roman_losses).append(text_import.get_fixed_string(.legionnaires_were_killed_and)).d(game.enemy_losses)
         .append(text_import.get_fixed_string(.enemy_soldiers_were_slain));
-    const fb = E.dsU16(ds.FLEET_BATTLES);
-    const fv = E.dsU16(ds.FLEET_VICTORIES);
+    const fb = game.fleet_battles;
+    const fv = game.fleet_victories;
     if (fb != 0) { // fleet battles
         _ = b.append(text_import.get_fixed_string(.you));
         if (fv != 0) _ = b.append(text_import.get_fixed_string(.won_2)).d(fv).append(text_import.get_fixed_string(.fleet_battles_and));
@@ -1823,22 +1826,22 @@ fn summary() void { // 0xDFA4
             } else _ = b.d(fb -% fv);
             _ = b.append(text_import.get_fixed_string(.fleet_battles));
         }
-        _ = b.append(text_import.get_fixed_string(.in_which)).d(U32(ds.ROMAN_SHIPS_SUNK)).append(text_import.get_fixed_string(.of_your_ships_were_sunk_and)).d(U32(ds.ENEMY_SHIPS_SUNK))
+        _ = b.append(text_import.get_fixed_string(.in_which)).d(game.roman_ships_sunk).append(text_import.get_fixed_string(.of_your_ships_were_sunk_and)).d(game.enemy_ships_sunk)
             .append(text_import.get_fixed_string(.enemy_ships_were_sunk));
     }
-    if (U16(ds.GAMES_HELD) != 0) { // games
-        _ = b.append(text_import.get_fixed_string(.you_sponsored)).d(U16(ds.GAMES_HELD)).append(text_import.get_fixed_string(.games_entered));
-        if (U16(RACES_ENTERED) != 0) {
-            _ = b.d(U16(RACES_ENTERED));
+    if (@as(i32, game.games_held) != 0) { // games
+        _ = b.append(text_import.get_fixed_string(.you_sponsored)).d(@as(i32, game.games_held)).append(text_import.get_fixed_string(.games_entered));
+        if (@as(i32, game.races_entered) != 0) {
+            _ = b.d(@as(i32, game.races_entered));
         } else _ = b.append(text_import.get_fixed_string(.no_2));
         _ = b.append(text_import.get_fixed_string(.races_winning));
-        if (U16(RACES_WON) != 0) {
-            _ = b.d(U16(RACES_WON));
+        if (@as(i32, game.races_won) != 0) {
+            _ = b.d(@as(i32, game.races_won));
         } else _ = b.append(text_import.get_fixed_string(.none_lower));
         _ = b.append(text_import.get_fixed_string(.period_newlines));
     }
-    _ = b.append(text_import.get_fixed_string(.you_collected)).d(U32(ds.TRIBUTE_TOTAL)).append(text_import.get_fixed_string(.talents_in_tribute)).d(U32(BET_WINNINGS))
-        .append(text_import.get_fixed_string(.talents_in_bets_and)).d(U32(ds.PLUNDER_TOTAL)).append(text_import.get_fixed_string(.talents_in_plunder));
+    _ = b.append(text_import.get_fixed_string(.you_collected)).d(game.tribute_total).append(text_import.get_fixed_string(.talents_in_tribute)).d(game.bet_winnings)
+        .append(text_import.get_fixed_string(.talents_in_bets_and)).d(game.plunder_total).append(text_import.get_fixed_string(.talents_in_plunder));
     summaryBox(b.z());
     summaryBox(tableStr(EPILOGUE, 0)); // "The known world lies at your feet..."
 }

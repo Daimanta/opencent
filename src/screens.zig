@@ -4,6 +4,7 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const game = &@import("globals.zig").globals.game;
 const C = @import("constants.zig");
 const sys = @import("sys.zig");
 const text_import = @import("text.zig");
@@ -253,17 +254,16 @@ fn rankPanel() void { // root 0x3510
     var b: E.Text(96) = .{};
     E.panel(RANK_PANEL_X, RANK_PANEL_Y);
     G.g_text_color = E.COL_BLACK;
-    _ = b.append(text_import.get_fixed_string(.rank)).append(C.RANK_NAMES[@intCast(E.dsU8(ds.RANK))])
-        .append(text_import.get_fixed_string(.talents)).d(E.dsU16(ds.TALENTS));
+    _ = b.append(text_import.get_fixed_string(.rank)).append(C.RANK_NAMES[@intCast(game.rank)])
+        .append(text_import.get_fixed_string(.talents)).d(game.talents);
     E.textDraw(b.z(), INFO_X, RANK_TEXT_Y);
 }
 
 /// The name of the difficulty level ("Mixed" when the games differ).
 fn levelName() []const u8 {
-    var lvl = C.DIFFICULTY_NAMES[@intCast(E.dsU8(ds.DIFFICULTY))];
-    var i: u32 = 1;
-    while (i < C.N_DIFF) : (i += 1) {
-        if (E.dsU8(ds.DIFFICULTY + i) != E.dsU8(ds.DIFFICULTY)) lvl = C.DIFFICULTY_NAMES[C.DIFF_MIXED];
+    var lvl = C.DIFFICULTY_NAMES[game.difficulty[0]];
+    for (game.difficulty[1..]) |d| {
+        if (d != game.difficulty[0]) lvl = C.DIFFICULTY_NAMES[C.DIFF_MIXED];
     }
     return lvl;
 }
@@ -339,19 +339,16 @@ fn plunder(p: i32, menu: u32) void {
         const province = data_import.get_province(p);
 
         if (province.get_province_status() == .occupied) {
-            E.dsW8(ds.POPULARITY, E.dsU8(ds.POPULARITY) >> 1);
+            game.popularity = game.popularity >> 1;
             province.unrest = @truncate(@min(@as(i32, province.unrest), 50) * 2);
         } else {
-            E.dsW8(ds.POPULARITY, E.dsU8(ds.POPULARITY) >> 2);
+            game.popularity = game.popularity >> 2;
             province.unrest = @truncate(@min(@as(i32, province.unrest), 25) * 4);
         }
 
         const w = province.treasure;
-        E.dsW16(ds.TALENTS, E.dsU16(ds.TALENTS) +% w);
-        var tot: u32 = E.dsU16(ds.PLUNDER_TOTAL) | @as(u32, E.dsU16(ds.PLUNDER_TOTAL + 2)) << 16;
-        tot +%= w;
-        E.dsW16(ds.PLUNDER_TOTAL, @truncate(tot));
-        E.dsW16(ds.PLUNDER_TOTAL + 2, @truncate(tot >> 16));
+        game.talents = game.talents +% w;
+        game.plunder_total +%= w;
         if (w == 0) {
             E.messageBox(text_import.get_fixed_string(.theres_nothing_to_plunder));
         } else {
@@ -389,8 +386,8 @@ fn tribute(p: i32) void {
 
 /// Sets the tribute policy for newly won provinces.
 fn tributePolicy() void {
-    const t = tributeChoice(M_TRIBUTE_POLICY, @enumFromInt(E.dsU8(ds.TRIBUTE_POLICY))) orelse return;
-    E.dsW8(ds.TRIBUTE_POLICY, @intFromEnum(t));
+    const t = tributeChoice(M_TRIBUTE_POLICY, @enumFromInt(game.tribute_policy)) orelse return;
+    game.tribute_policy = @intFromEnum(t);
     var p: i32 = 0;
     while (p < C.N_PROVINCES) : (p += 1) {
         const province = data_import.get_province(p);
@@ -405,7 +402,7 @@ fn tributePolicy() void {
 /// Hold Games in a province: four kinds that lower unrest, at a price.
 fn provincialGames(p: i32) void {
     const M = M_PROV_GAMES; // "Provincal Games"
-    if (E.dsU8(GAMES_COSTS) > E.dsU16(ds.TALENTS)) {
+    if (E.dsU8(GAMES_COSTS) > game.talents) {
         E.messageBox(E.dsStr(E.dsU16(NO_GAMES_MONEY)));
         return;
     }
@@ -417,7 +414,7 @@ fn provincialGames(p: i32) void {
     if (@intFromEnum(r) > @intFromEnum(ProvincialGames.extravaganza)) return; // Continue / Esc
     E.menuHilite(M, @intFromEnum(r), 0);
     const cost = E.dsU8(GAMES_COSTS + @as(u32, @intFromEnum(r)));
-    if (cost > E.dsU16(ds.TALENTS)) {
+    if (cost > game.talents) {
         E.messageBox(E.dsStr(E.dsU16(NO_GAMES_MONEY)));
         return;
     }
@@ -427,16 +424,16 @@ fn provincialGames(p: i32) void {
         .chariots => @divTrunc(unrest, 2),
         else => @divTrunc(unrest, 4), // extravaganza
     };
-    E.dsW16(ds.TALENTS, E.dsU16(ds.TALENTS) -% cost);
+    game.talents = game.talents -% cost;
     E.messageBox(E.dsStr(E.dsU16(GAMES_STAGED)));
 
     province.unrest = @intCast(@max(unrest, 1));
-    E.dsW16(ds.GAMES_HELD, E.dsU16(ds.GAMES_HELD) +% 1);
-    if (@as(i8, @bitCast(E.dsU8(ds.GAMES_CHANCE_GOV))) > C.GAMES_CHANCE_MIN)
-        E.dsW8(ds.GAMES_CHANCE_GOV, C.GAMES_CHANCE_MIN); // governors ask again later
-    if (E.dsU8(ds.GAMES_GOVERNOR) == p) { // this governor's request is met
-        E.dsW16(ds.GAMES_WANTED_GOV, 0);
-        E.dsW8(ds.GAMES_GOVERNOR, 0);
+    game.games_held = game.games_held +% 1;
+    if (game.games_chance_gov > C.GAMES_CHANCE_MIN)
+        game.games_chance_gov = C.GAMES_CHANCE_MIN; // governors ask again later
+    if (game.games_governor == p) { // this governor's request is met
+        game.games_wanted_gov = 0;
+        game.games_governor = 0;
     }
     rankPanel();
     provInfo(p);

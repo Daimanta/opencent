@@ -6,6 +6,7 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const game = &@import("globals.zig").globals.game;
 const C = @import("constants.zig");
 const sys = @import("sys.zig");
 const text_import = @import("text.zig");
@@ -1475,7 +1476,7 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
     var legname: E.Text(40) = .{};
     _ = legname.append(E.roman(legion_strct.number)).append(legion_strct.get_name());
     const lname = legname.z();
-    if (won) E.dsW16(ds.VICTORIES, E.dsU16(ds.VICTORIES) +% 1);
+    if (won) game.victories = game.victories +% 1;
     const S_ = E.dsStr;
     var b: E.Text(700) = .{};
     const commander = data_import.get_commander(s_cmd);
@@ -1499,8 +1500,8 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
     num(elost, 0xC4, 0x8A, false);
     num(rleft, 0x78, 0x95, true);
     num(eleft, 0xC4, 0x95, false);
-    add32(ds.ROMAN_LOSSES, rlost);
-    add32(ds.ENEMY_LOSSES, elost);
+    game.roman_losses +%= rlost;
+    game.enemy_losses +%= elost;
     E.uiWaitClick();
     if (data_import.get_commander(s_cmd).get_commander_status() == .dead and legion_strct.get_type() != .none) E.assignCommander(legion);
     return won;
@@ -1546,7 +1547,7 @@ pub fn landBattle(loc: i32, legion: i32, enemy: i32) i32 {
     const legion_strct = data_import.get_legion(legion);
     s_cmd = legion_strct.commander;
     if (s_cmd >= C.N_COMMANDERS) s_cmd = 0;
-    E.dsW16(ds.BATTLES, E.dsU16(ds.BATTLES) +% 1);
+    game.battles = game.battles +% 1;
     if (enemy == C.REBELS) { // rebels: the province's own army
         const province = data_import.get_province(loc);
 

@@ -7,6 +7,7 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const game = &@import("globals.zig").globals.game;
 const C = @import("constants.zig");
 const sys = @import("sys.zig");
 const text_import = @import("text.zig");
@@ -1070,7 +1071,7 @@ fn romeLosses(r: i32) void { // 0xDD58
         lost += q;
     }
     if (lost == 0) return;
-    add32(ds.ROMAN_SHIPS_SUNK, lost);
+    game.roman_ships_sunk +%= lost;
     if (U16(ROMAN_ARMY) == 0) return;
     const l = fleet.legion;
     const legion = data_import.get_legion(l);
@@ -1093,7 +1094,7 @@ fn romeLosses(r: i32) void { // 0xDD58
         inf = 0;
     }
     legion.infantry = @intCast(inf);
-    add32(ds.ROMAN_LOSSES, men +% dc);
+    game.roman_losses +%= men +% dc;
 }
 
 /// Applies the enemy's losses to its fleet and to the army it carries.
@@ -1110,7 +1111,7 @@ fn enemyLosses(e: i32) void { // 0xDE7B
     }
     fleet.set_ship_number(t, @intCast(n));
     if (h == 0) return;
-    add32(ds.ENEMY_SHIPS_SUNK, h);
+    game.enemy_ships_sunk +%= h;
     if (U16(ENEMY_ARMY) == 0) return;
     const army: u32 = @intCast(U16(ENEMY_ARMY));
     const x = fleet.legion;
@@ -1144,7 +1145,7 @@ fn enemyLosses(e: i32) void { // 0xDE7B
         inf = 0;
     }
     enemy.infantry = inf;
-    add32(ds.ENEMY_LOSSES, men +% de +% dc);
+    game.enemy_losses +%= men +% de +% dc;
 }
 
 /// Adds one to a DGROUP u16 counter.
@@ -1596,7 +1597,7 @@ fn report(result: E.NavalResult, flag: i32, duel: i32, r: i32, e: i32, sea: u8) 
             if (flag == 8) outcome = .in_spite_of_cowardly_flight;
         },
         E.NavalResult{ .enemy_gone = true } => {
-            inc16(ds.FLEET_VICTORIES); // naval victories
+            game.fleet_victories +%= 1; // naval victories
             outcome = if (duel & 1 != 0) .in_spite_of_admirals_bath else .the_enemy_force_is_disheartened;
             if (flag == 8) outcome = .their_leaders_flight;
         },
@@ -1654,7 +1655,7 @@ pub fn navalBattle(r: i32, e: i32) E.NavalResult {
     if (!loadAll()) return .{};
     title();
     reset();
-    inc16(ds.FLEET_BATTLES); // naval battles
+    game.fleet_battles +%= 1; // naval battles
     const flag0: u8 = @intCast(U8(TYPE(0))); // the flag ships' types
     const flag1: u8 = @intCast(U8(TYPE(1)));
     addShips(e, flag0, -1); // the flag ships
@@ -1744,11 +1745,11 @@ pub fn navalBattle(r: i32, e: i32) E.NavalResult {
     E.musicPlay(SONG_NAVAL);
     if (U8(HULL(1)) == 0) {
         duel = 1;
-        add32(ds.ROMAN_SHIPS_SUNK, 1);
+        game.roman_ships_sunk +%= 1;
     }
     if (U8(HULL(0)) == 0) {
         duel |= 2;
-        add32(ds.ENEMY_SHIPS_SUNK, 1);
+        game.enemy_ships_sunk +%= 1;
     }
     if (duel & 1 == 0) addShips(r, flag1, 1);
     if (duel & 2 == 0) addShips(e, flag0, 1);

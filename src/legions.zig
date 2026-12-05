@@ -9,6 +9,7 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const game = &@import("globals.zig").globals.game;
 const C = @import("constants.zig");
 const text_import = @import("text.zig");
 const sttx = @import("translations/static.zig");
@@ -206,7 +207,7 @@ fn raiseLegion(t: C.LegionType, p: i32) bool { // root 0x4390
         return false;
     }
     const cost = C.RAISE_COST[ut];
-    if (cost > E.dsU16(ds.TALENTS)) {
+    if (cost > game.talents) {
         E.messageBox(text_import.get_fixed_string(.you_do_not_have_enough)); // not enough talents
     } else {
         var inf: i32 = C.LEGION_MAX_INF[ut];
@@ -238,7 +239,7 @@ fn raiseLegion(t: C.LegionType, p: i32) bool { // root 0x4390
             province.manpower = province.manpower -% @as(u16, @truncate(@as(u32, @bitCast(inf + cav))));
             E.assignCommander(i);
         }
-        E.dsW16(ds.TALENTS, E.dsU16(ds.TALENTS) -% cost);
+        game.talents = game.talents -% cost;
         ok = true;
     }
     E.provinceInfoRefresh(p); // 0x44E3 talents, 0x450E manpower
@@ -259,7 +260,7 @@ fn strengthen(i: i32, p: i32) void { // root 0x4539
     const cost: u32 = C.RAISE_COST[t];
     const province = data_import.get_province(p);
     const mp: u32 = province.manpower;
-    const talents: u32 = E.dsU16(ds.TALENTS);
+    const talents: u32 = game.talents;
     const afford: u32 = if (cost > talents) talents * full / cost else mp;
     var avail = @min(mp, afford);
     var add_c: u32 = 0;
@@ -280,7 +281,7 @@ fn strengthen(i: i32, p: i32) void { // root 0x4539
         legion.courage = @truncate((added * province.courage + @as(u32, legion.courage) * cur) / div);
     }
 
-    E.dsW16(ds.TALENTS, @truncate(talents -% cost * added / full));
+    game.talents = @truncate(talents -% cost * added / full);
     if (added != 0) {
         legion.set_status(.forming);
     }
@@ -293,7 +294,7 @@ fn upgrade(i: i32, p: i32) void { // root 0x3F95
     const legion = data_import.get_legion(i);
     _ = b.append(legion.get_name());
     const t = legion.get_type();
-    const rank = E.dsU8(ds.RANK);
+    const rank = game.rank;
     if (t == .army) {
         E.messageBox(text_import.get_fixed_string(.consular_armies_may_not_be));
     } else if (t == .infantry and rank < C.RANK_TRIBUNE) {
@@ -303,10 +304,10 @@ fn upgrade(i: i32, p: i32) void { // root 0x3F95
     } else if (t == .infantry or t == .cavalry) {
         const ut: u32 = @intFromEnum(t);
         const diff: u32 = @bitCast(@as(i32, C.RAISE_COST[ut + 1]) - C.RAISE_COST[ut]);
-        if (diff > E.dsU16(ds.TALENTS)) {
+        if (diff > game.talents) {
             E.messageBox(text_import.get_fixed_string(.you_do_not_have_enough));
         } else {
-            E.dsW16(ds.TALENTS, @truncate(E.dsU16(ds.TALENTS) -% diff));
+            game.talents = @truncate(game.talents -% diff);
             legion.set_type(if (t == .infantry) .cavalry else .army);
             E.messageBox(b.append(text_import.get_fixed_string(if (t == .infantry) .has_been_upgraded_to_a else .has_been_upgraded_to_a_consular)).z());
         }
@@ -478,14 +479,14 @@ fn raiseMenu(p: i32) void {
     E.uiWaitRelease();
     _ = localLegions(p);
     if (s_total == C.N_LEGIONS) return E.messageBox(text_import.get_fixed_string(.all_legions_have_been_raised));
-    if (C.LEGION_LIMIT[E.dsU8(ds.RANK)] <= s_total)
+    if (C.LEGION_LIMIT[game.rank] <= s_total)
         return E.messageBox(text_import.get_fixed_string(.no_more_legions_at_rank));
     E.menuDraw(M_TYPE, .panel);
     var done = false;
     while (!done and !E.intro_vars.g_quit) {
         const k = E.menuRun(M_TYPE); // the items are the legion types, then None
         const t: C.LegionType = if (k >= 0 and k <= @intFromEnum(C.LegionType.army)) @enumFromInt(k) else .none;
-        const rank = E.dsU8(ds.RANK);
+        const rank = game.rank;
         switch (t) {
             .cavalry => if (rank < C.RANK_TRIBUNE) E.messageBox(text_import.get_fixed_string(.you_cannot_command_a_cavalry)) else {
                 done = raiseLegion(t, p);

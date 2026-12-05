@@ -3,6 +3,7 @@
 
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const game = &@import("globals.zig").globals.game;
 const C = @import("constants.zig");
 const text_import = @import("text.zig");
 const sttx = @import("translations/static.zig");
@@ -19,27 +20,27 @@ pub fn romeGames() bool {
     E.menuDraw(M_GAMES, .panel);
     var r = E.menuSelect(GamesItem, M_GAMES);
     var held = false;
-    const turn = E.dsU16(ds.TURNS);
+    const turn = game.turns;
     if (r == .race) {
-        if (E.dsU16(ds.LAST_RACE_TURN) == turn) {
+        if (game.last_race_turn == turn) {
             E.messageBox(text_import.get_fixed_string(.only_one_race_per_turn));
-        } else if (E.dsU16(ds.TALENTS) < RACE_MIN_TALENTS) {
+        } else if (game.talents < RACE_MIN_TALENTS) {
             E.messageBox(text_import.get_fixed_string(.you_cannot_afford_to_enter_a));
         } else {
             E.chariotRace();
             held = true;
         }
     } else if (r == .gladiators) {
-        if (E.dsU16(ds.AMPHITHEATRE) == 0) {
-            if (E.dsU16(ds.TALENTS) < AMPHITHEATRE_COST) {
+        if (game.amphitheatre == 0) {
+            if (game.talents < AMPHITHEATRE_COST) {
                 E.messageBox(text_import.get_fixed_string(.you_need_an_amphitheatre_and));
                 r = .cancel;
             } else {
                 E.menuDim(M_GAMES);
                 if (E.yesNo(text_import.get_fixed_string(.you_need_an_amphitheatre))) {
-                    E.dsW16(ds.TALENTS, E.dsU16(ds.TALENTS) - AMPHITHEATRE_COST);
+                    game.talents = game.talents - AMPHITHEATRE_COST;
                     E.dsW16(M_GAMES + ds.MENU_MODE, C.MENU_MARKERS_ON);
-                    E.dsW16(ds.AMPHITHEATRE, C.FLAG_ON);
+                    game.amphitheatre = C.FLAG_ON;
                     E.gladiatorShow();
                     held = true;
                 } else {
@@ -47,7 +48,7 @@ pub fn romeGames() bool {
                     r = .cancel;
                 }
             }
-        } else if (E.dsU16(ds.LAST_SHOW_TURN) == turn) {
+        } else if (game.last_show_turn == turn) {
             E.messageBox(text_import.get_fixed_string(.only_one_show_per_turn));
         } else {
             E.gladiatorShow();

@@ -8,6 +8,7 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const game = &@import("globals.zig").globals.game;
 const C = @import("constants.zig");
 const text_import = @import("text.zig");
 const data_import = @import("data.zig");
@@ -151,7 +152,7 @@ fn buyShips(f: i32, t: i32, start: u32) void { // root 0x26CE
     const cost: u32 = C.SHIP_COST[@intCast(t)];
     const fleet = data_import.get_fleet(f);
     var cnt: u32 = fleet.get_ship_number(@intCast(t));
-    var money: u32 = E.dsU16(ds.TALENTS);
+    var money: u32 = game.talents;
     var d: i32 = 0;
     var done = false;
     while (!done) {
@@ -167,7 +168,7 @@ fn buyShips(f: i32, t: i32, start: u32) void { // root 0x26CE
             .ok => {
                 s_bought[ti] +%= du;
                 fleet.set_ship_number(@intCast(t), fleet.get_ship_number(@intCast(t)) +% du);
-                E.dsW16(ds.TALENTS, @truncate(money));
+                game.talents = @truncate(money);
                 done = true;
             },
             .more => if (cnt < MAX_SHIPS and cost <= money) {
@@ -219,7 +220,7 @@ pub fn buildFleet(p: i32) void { // root 0x2456
         const fleet = data_import.get_fleet(f);
         if (port == fleet.sea and fleet.exists()) enemy = true;
     }
-    const allowed: i32 = C.FLEET_LIMIT[E.dsU8(ds.RANK)];
+    const allowed: i32 = C.FLEET_LIMIT[game.rank];
     if (sea == C.NONE) return E.messageBox(text_import.get_fixed_string(.there_is_no_ocean_here));
     if (allowed == 0) return E.messageBox(text_import.get_fixed_string(.no_fleets_at_rank)); // no fleets at this rank
     if (enemy) return E.messageBox(text_import.get_fixed_string(.the_enemy_fleet_prevents_any)); // enemy fleet blocks the port

@@ -10,6 +10,8 @@ const modules = .{
     @import("nego.zig"),       @import("turn.zig"),       @import("gladiators.zig"),
     @import("race.zig"),       @import("naval.zig"),      @import("battle.zig"),
     @import("plat_headless.zig"), @import("plat_sdl.zig"), @import("sdl.zig"),
+    @import("constants.zig"),  @import("globals.zig"),    @import("save.zig"),
+    @import("text.zig"),
 };
 
 comptime {

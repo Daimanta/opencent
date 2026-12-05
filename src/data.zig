@@ -6,6 +6,7 @@ const ds = @import("ds.zig");
 const C = @import("constants.zig");
 const T = @import("types.zig");
 const globals = @import("globals.zig");
+const save = @import("save.zig");
 
 const DGROUP_FILE_OFF = 0xB400; // DS:0 in OVL0.OVL (see ANALYSIS.md 1)
 const DGROUP_MIN_SIZE = 0x1000; // sanity check on OVL0.OVL
@@ -80,7 +81,7 @@ pub fn dataInit(game_dir: []const u8) bool {
     const copy = @min(image.len, ds.DGROUP_SIZE);
     @memset(&globals.globals.s_dg, 0); // BSS zeroed
     @memcpy(globals.globals.s_dg[0..copy], image[0..copy]);
-    stateFromDgroup();
+    initialState();
     return true;
 }
 
@@ -136,102 +137,56 @@ pub fn get_enemy(e: i32) *ds.enemy_struct {
     return &globals.globals.game.enemies[@intCast(e)];
 }
 
-// ---- the records <-> DGROUP (the original's byte layout) ----
-
-/// Bytes of a record in DGROUP (packed structs: their bits, extern structs: their bytes).
-fn recordSize(comptime R: type) usize {
-    return if (comptime isPacked(R)) @bitSizeOf(R) / 8 else @sizeOf(R);
-}
-
-fn isPacked(comptime R: type) bool {
-    return @typeInfo(R).@"struct".layout == .@"packed";
-}
-
-/// Copies a table of records between DGROUP at `base` and `records`.
-fn syncTable(comptime R: type, base: u32, records: []R, comptime to_dgroup: bool) void {
-    const n = comptime recordSize(R);
-    for (records, 0..) |*r, i| {
-        const bytes = globals.globals.s_dg[base + n * @as(u32, @intCast(i)) ..][0..n];
-        if (to_dgroup) {
-            bytes.* = if (comptime isPacked(R)) @bitCast(r.*) else std.mem.toBytes(r.*)[0..n].*;
-        } else {
-            r.* = if (comptime isPacked(R)) @bitCast(bytes.*) else std.mem.bytesToValue(R, bytes);
-        }
-    }
-}
-
-fn syncState(comptime to_dgroup: bool) void {
-    const g = &globals.globals.game;
-    syncTable(ds.province_struct, ds.PROVINCES, &g.provinces, to_dgroup);
-    syncTable(ds.legion_struct, ds.LEGIONS, &g.legions, to_dgroup);
-    syncTable(ds.fleet_struct, ds.FLEETS, &g.fleets, to_dgroup);
-    syncTable(ds.enemy_struct, ds.ENEMIES, &g.enemies, to_dgroup);
-    syncTable(ds.commander_struct, ds.COMMANDERS, &g.commanders, to_dgroup);
-}
-
-/// Reads the game's records from DGROUP.
-pub fn stateFromDgroup() void {
-    syncState(false);
-}
-
-/// Writes the game's records back into DGROUP.
-pub fn stateToDgroup() void {
-    syncState(true);
-}
-
 /// The difficulty level chosen for one of the games.
 pub fn difficulty(g: C.Game) u8 {
-    return dsU8(ds.DIFFICULTY + @as(u32, @intFromEnum(g)));
+    return globals.globals.game.difficulty[@intFromEnum(g)];
 }
 pub fn setDifficulty(g: C.Game, level: u8) void {
-    dsW8(ds.DIFFICULTY + @as(u32, @intFromEnum(g)), level);
+    globals.globals.game.difficulty[@intFromEnum(g)] = level;
 }
 
-// ---- save games: serialisation table SAVE_TABLE {u16 address, u16 size}, size 0 ends ----
+// ---- the game state: from DGROUP at start, from and to save games ----
 
-/// Size of a save game: the sum of the save block sizes.
-fn saveSize() usize {
-    var n: usize = 0;
-    var p: u32 = ds.SAVE_TABLE;
-    while (dsU16(p + 2) != 0) : (p += 4) n += dsU16(p + 2);
-    return n;
-}
-
-/// Restores the game state from a save image in memory (size and version checked first).
-pub fn gameLoadBuffer(b: []const u8) bool { // scatter, root 0x760C; version check 0x7A78
-    if (b.len != saveSize() or !std.mem.eql(u8, b[0..ds.SAVE_VERSION_LEN], dsPtr(ds.SAVE_VERSION)[0..ds.SAVE_VERSION_LEN]))
-        return false;
-    stateToDgroup(); // the records the save leaves out keep their current values
+/// The game state the original starts with: its save blocks in DGROUP (listed in the save
+/// table, {u16 address, u16 size} until size 0) read like a save game, and the records the
+/// save leaves out (the garrison, the army at sea, the big cats).
+fn initialState() void {
+    var image: [save.SIZE]u8 = undefined;
     var pos: usize = 0;
-    var p: u32 = ds.SAVE_TABLE;
-    while (dsU16(p + 2) != 0) : (p += 4) {
-        const len = dsU16(p + 2);
-        @memcpy(dsMut(dsU16(p))[0..len], b[pos..][0..len]);
+    var t: u32 = ds.SAVE_TABLE;
+    while (dsU16(t + 2) != 0) : (t += 4) {
+        const len = dsU16(t + 2);
+        @memcpy(image[pos..][0..len], dsPtr(dsU16(t))[0..len]);
         pos += len;
     }
-    stateFromDgroup();
-    return true;
+    const g = &globals.globals.game;
+    if (pos != save.SIZE or !save.read(&image, g)) @panic("DGROUP: unexpected save table");
+    g.legions[C.GARRISON] = std.mem.bytesToValue(ds.legion_struct, dsPtr(ds.LEGIONS + 20 * C.GARRISON)[0..20]);
+    g.fleets[C.ARMY_AT_SEA] = @bitCast(dsPtr(ds.FLEETS + 12 * C.ARMY_AT_SEA)[0..12].*);
+    for (g.gladiators[C.N_GLADIATORS..], C.N_GLADIATORS..) |*cat, i|
+        cat.* = std.mem.bytesToValue(ds.gladiator_struct, dsPtr(ds.GLADIATORS + 10 * @as(u32, @intCast(i)))[0..10]);
 }
 
-/// Loads a save game: checks size and version, then copies each save block back into DGROUP.
+/// Loads a save game (or the new game) from an image in memory; false if it is not one.
+pub fn gameLoadBuffer(b: []const u8) bool { // scatter, root 0x760C; version check 0x7A78
+    return save.read(b, &globals.globals.game);
+}
+
+/// Loads a save game file from the game folder.
 pub fn gameLoadFile(name: []const u8) bool {
     const b = readFile(name) orelse return false;
     defer sys.free(b);
     return gameLoadBuffer(b);
 }
 
-/// Writes a save game: the save blocks listed in SAVE_TABLE, back to back, to name in the game
-/// folder.
+/// Writes a save game file into the game folder.
 pub fn gameSaveFile(name: []const u8) bool { // gather, root 0x75C7
     var path: [1400]u8 = undefined;
     const p = join(&path, &.{ dataDir(), "/", name });
     const f = sys.create(p) orelse return false;
     defer sys.close(f);
-    stateToDgroup(); // the records in the original's byte layout
-    var t: u32 = ds.SAVE_TABLE;
-    var ok = true;
-    while (dsU16(t + 2) != 0) : (t += 4) ok = sys.write(f, dsPtr(dsU16(t))[0..dsU16(t + 2)]) and ok;
-    return ok;
+    const image = save.write(&globals.globals.game);
+    return sys.write(f, &image);
 }
 
 // ---- LZSS: exact behaviour of root 0x01DC ----

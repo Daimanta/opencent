@@ -10,8 +10,7 @@ pub const DGROUP_SIZE = 0x10000; // the whole 64 KB data segment
 pub const PROVINCES = 0x526C;
 pub const LEGIONS = 0x1918;
 pub const FLEETS = 0x110E;
-pub const ENEMIES = 0xC112;
-pub const COMMANDERS = 0x1A1C;
+pub const GLADIATORS = 0x7E3E;
 
 
 pub const MENU_X0 = 0; // s16
@@ -32,44 +31,15 @@ pub const MITEM_X0 = 4; // s16 rect relative to the menu
 pub const MITEM_Y0 = 6;
 pub const MITEM_X1 = 8;
 pub const MITEM_Y1 = 10;
-pub const DIFFICULTY = 0x048E; // u8 x 4: level by C.Game
-pub const TALENTS = 0x634A; // u16
-pub const TURNS = 0x634C; // u16 years played; year = 275 - n BC
-pub const POPULARITY = 0x634E; // u8 0-100
-pub const PRESTIGE = 0x594A; // s16 0-256
-pub const RANK = 0x5971; // u8
-pub const TRIBUTE_POLICY = 0x5FC0; // u8 C.Tribute: general policy for new provinces
 pub const CUR_PROVINCE = 0xC080; // u8 province whose screen is open
-pub const GAMES_HELD = 0xC100; // u16
-pub const BATTLES = 0xC0F8; // u16 land battles fought (end summary)
-pub const VICTORIES = 0xC0FA; // u16 land battles won
-pub const ROMAN_LOSSES = 0xC086; // u32 legionnaires killed
-pub const ENEMY_LOSSES = 0xC082; // u32 enemy soldiers slain
-pub const ALLIES = 0xC106; // u16 alliances made (end summary)
-pub const FLEET_BATTLES = 0xC0FC; // u16 naval battles fought
-pub const FLEET_VICTORIES = 0xC0FE;
-pub const ROMAN_SHIPS_SUNK = 0xC08E; // u32
-pub const ENEMY_SHIPS_SUNK = 0xC08A; // u32
-pub const TRIBUTE_TOTAL = 0xC092; // u32 talents of tribute collected (end summary)
-pub const LAST_SHOW_TURN = 0x154C; // u16 turn of the last gladiator show (one per turn)
 pub const MUSIC_ON = 0x3EE9; // u8 0xFF = on
-pub const SAVE_VERSION = 0x5B0E; // "10A\0", checked on load
-pub const SAVE_VERSION_LEN = 4;
-pub const SAVE_TABLE = 0x5BDE; // {u16 address, u16 size} per save block, ended by size 0
-pub const LAST_RACE_TURN = 0x154E; // u16 turn of the last chariot race (one per turn)
-pub const AMPHITHEATRE = 0x154A; // u16 0xFFFF = built
+pub const SAVE_TABLE = 0x5BDE; // {u16 address, u16 size} per save block, ended by size 0 (only read at start: data.initialState)
 pub const FONT_MAIN = 0xA05C; // font descriptor used everywhere (ovl1 0xB1D0)
-pub const GAMES_CHANCE_ROME = 0x0ED4; // s8 % per year that Rome demands games
-pub const GAMES_CHANCE_GOV = 0x0ED5; // s8 % per year that a governor asks
-pub const GAMES_GOVERNOR = 0x0ED6; // u8 province of the governor who asked
-pub const GAMES_WANTED_ROME = 0x0ED8; // u16 0xFFFF = demanded
-pub const GAMES_WANTED_GOV = 0x0EDA; // u16 0xFFFF = asked
 pub const FONT_DESC = 0x9B56; // 10 bytes: u16 widths, y offsets, bitmap; u8 height, leading, spacing, shift
 pub const FONT_DESC_SIZE = 10;
 pub const FONT_HEIGHT = 0x9B5C; // u8
 pub const FONT_LEADING = 0x9B5D; // u8
 pub const FONT_SPACING = 0x9B5E; // u8
-pub const PLUNDER_TOTAL = 0xC09A; // u32 talents gained by plundering (end summary)
 pub const SHIP_TYPES = 0x11EE; // 14 bytes per ship type: name (the cost at +0x0D is C.SHIP_COST)
 pub const SHIP_TYPE_SIZE = 14;
 pub const MENU_UNIT_LIST = 0x1B7E; // the local legion / fleet list as a menu (rows 1-3)
@@ -272,5 +242,22 @@ pub const enemy_struct = packed struct {
 
     pub fn is_active(self: *const @This()) bool {
         return self.active != 0;
+    }
+};
+
+/// A gladiator of the school (10 bytes; extern, so the code can point at a field).
+pub const gladiator_struct = extern struct {
+    name_pointer: u16, // DGROUP string: "Maximus", ...
+    number: u8, // shown as a Roman number after the name (1: none)
+    won: u8, // bouts won
+    lost: u8, // bouts lost
+    status: u8, // nonzero while chosen for a show or offered
+    style: u8, // fighting style (4 = the cat)
+    kind: u8, // sprite set; frame in the selection screen
+    level: u8, // training level
+    _padding: u8,
+
+    comptime {
+        @import("std").debug.assert(@sizeOf(@This()) == 10);
     }
 };

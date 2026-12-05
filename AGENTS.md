@@ -37,10 +37,11 @@ references every module's declarations. Add new modules to the list in `src/chec
 |---|---|
 | `main.zig` | entry point, command line, finds the game folder |
 | `engine.zig` | the facade every game module imports as `E`: re-exports functions of the other modules, shared constants and small types (`Input`, `Dirs`, `MenuStyle`, `NavalResult`, `Text(N)`) |
-| `globals.zig` | all global state: the DGROUP image `s_dg`, the game folder, the language, the game records (`GameState`) |
+| `globals.zig` | all global state: the DGROUP image `s_dg`, the game folder, the language, the game state (`GameState`) |
 | `ds.zig` | DGROUP **addresses** (scalars, tables, strings, menus) and the record **structs** (`province_struct`, `legion_struct`, `fleet_struct`, `enemy_struct`, `commander_struct`) |
 | `constants.zig` | the game's constant **values** (imported as `C`): counts, ids, ranks, limits, colours, the enums of record fields, and read-only tables extracted from the game data (`NEIGHBOURS`, `LOCATION_XY`, `RANK_THRESHOLDS`, the name tables ...) |
-| `data.zig` | DGROUP access (`dsU8`/`dsW16`/`dsStr`...), the game records (`get_province` ...), save/load, archives, LZSS, pictures |
+| `data.zig` | DGROUP access (`dsU8`/`dsW16`/`dsStr`...), the game records (`get_province` ...), the initial state, loading and saving files, archives, LZSS, pictures |
+| `save.zig` | the save game format: GameState <-> the original's 1780-byte save image |
 | `text.zig`, `translations/` | translatable texts: `static.zig` (English, defines the ids), `dutch.zig` |
 | `sys.zig` | OS services on the Zig std library (files, env, clock, allocator) |
 | `gfx.zig` | 320x200x8 graphics, pictures, text rendering (UTF-8, composed accented letters) |
@@ -54,20 +55,25 @@ references every module's declarations. Add new modules to the list in `src/chec
 
 ## How the game state is organised
 
+- **The game state** is `globals.GameState` (`globals.globals.game`): everything a save game
+  holds (records, talents, rank, popularity, prestige, turns, difficulty, the gladiator school,
+  the games requests, the end-summary counters ...). Modules use it through
+  `const game = &@import("globals.zig").globals.game;` (`game.talents`, `game.difficulty[i]`).
+  `data.get_province(p)`, `get_legion(i)`, `get_fleet(f)`, `get_enemy(e)`, `get_commander(c)`
+  return **pointers** to the live records: change fields in place, never keep a copy across a
+  call that may change the record.
+- **Save games** (`save.zig`): `save.read` fills the GameState from a save image (a save file or
+  the new game, `newgame.lzw`), `save.write` makes the image. Both use one description of the
+  file layout (`layout`), in the original's order and byte format (1780 bytes, starting with
+  "10A\0"). A save written by OpenCent must stay byte-identical to one from before a change.
+- At start, `data.initialState` reads the original's initial state from DGROUP (its save blocks,
+  listed in `ds.SAVE_TABLE`) with the same parser, plus the records a save leaves out: legion
+  `C.GARRISON` (12, the Rome garrison), fleet `C.ARMY_AT_SEA` (6, an enemy army crossing the sea)
+  and the big cats (gladiators 10-12). These keep their values across a load, as in the original.
 - **DGROUP** (`globals.globals.s_dg`) is a 64 KB copy of the original's data segment, loaded
-  from `OVL0.OVL` at start. Most scalars (talents, rank, popularity, prestige ...), menus,
-  strings, fonts and the state of the battles and the race still live here at their original
-  addresses, read and written with `E.dsU8/dsU16/dsS16/dsW8/dsW16` and the names in `ds.zig`.
-- **The game records** (provinces, legions, fleets, enemies, commanders) live in
-  `globals.globals.game` as structs. `data.get_province(p)`, `get_legion(i)`, `get_fleet(f)`,
-  `get_enemy(e)`, `get_commander(c)` return **pointers** to the live record: change fields in
-  place, never keep a copy across a call that may change the record.
-- `data.stateFromDgroup()` fills the structs from DGROUP (after loading the data, a save game
-  or a new game); `data.stateToDgroup()` writes them back (before a save and before a load). The
-  save format is the original's: the blocks listed in `ds.SAVE_TABLE`, byte for byte. A save
-  written by OpenCent must stay identical to one from before a change.
-- Extra records outside the saved tables: legion `C.GARRISON` (12, the Rome garrison) and
-  fleet `C.ARMY_AT_SEA` (6, an enemy army crossing the sea).
+  from `OVL0.OVL` at start. Everything that is not saved still lives there at its original
+  address: menus, strings, fonts, the state of the battles and the race, read and written with
+  `E.dsU8/dsU16/dsS16/dsW8/dsW16` and the names in `ds.zig`. Never put saved state back into it.
 - Packed structs map the original byte layout bit for bit; `legion_struct` is an `extern struct`
   because it holds the name as `[6]u8` (packed structs cannot hold arrays).
 - Locations 0-26 are provinces, 27-36 seas (`C.FIRST_SEA`). Only provinces have a province

@@ -6,29 +6,20 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const game = &@import("globals.zig").globals.game;
 const C = @import("constants.zig");
 const text_import = @import("text.zig");
 const sttx = @import("translations/static.zig");
 const G = E.gfx_vars;
 
-/// DGROUP address of field f of gladiator i (10-byte records).
-fn GL(i: i32, f: u32) u32 {
-    return 0x7E3E +% 10 *% @as(u32, @intCast(i)) +% f;
+/// Gladiator i of the school.
+fn glad(i: i32) *ds.gladiator_struct {
+    return &game.gladiators[@intCast(i)];
 }
-const GL_NAME = 0; // +0 name +2 number +3 won +4 lost +5 status +6 style +7 kind +8 level
-const GL_NUMBER = 2;
-const GL_WON = 3;
-const GL_LOST = 4;
-const GL_STATUS = 5; // nonzero while in a show
-const GL_STYLE = 6; // 4 = shifted portrait
-const GL_KIND = 7; // sprite set; frame in the selection screen
-const GL_LEVEL = 8;
-const N_GLADIATORS = 10;
 const FIRST_CAT = 10; // offers 10-12 are big cats
-const N_CATS = 3;
 const NO_GLADIATOR = 0xFF;
 const STYLE_CAT = 4;
-const ST_CHOSEN = 1; // GL_STATUS: chosen for this show ...
+const ST_CHOSEN = 1; // status: chosen for this show ...
 const ST_OFFERED = 3; // ... or offered on the cards
 const N_OFFERS = 6;
 // DGROUP tables (ovl3)
@@ -159,21 +150,21 @@ fn card(slot: i32, g: i32, mine: bool) void { // 0xB71C
     const y = @divTrunc(slot, 3) * 100 + 0x57;
     const x = @rem(slot, 3) * 0x6A + 0x38;
     var name: E.Text(48) = .{};
-    _ = name.append(E.dsStr(E.dsU16(GL(g, GL_NAME))));
-    if (E.dsU8(GL(g, GL_STYLE)) != STYLE_CAT and E.dsU8(GL(g, GL_NUMBER)) != 1) _ = name.append(E.roman(E.dsU8(GL(g, GL_NUMBER))));
+    _ = name.append(E.dsStr(glad(g).name_pointer));
+    if (glad(g).style != STYLE_CAT and glad(g).number != 1) _ = name.append(E.roman(glad(g).number));
     E.textDrawCentered(name.z(), x, y - 0x50);
-    if (E.dsU8(GL(g, GL_WON)) != 0) {
+    if (glad(g).won != 0) {
         E.textDrawCentered(text_import.get_fixed_string(.bouts_won), x, y - 0x46);
-        E.textDrawCentered(E.roman(E.dsU8(GL(g, GL_WON))), x, y - 0x3C);
+        E.textDrawCentered(E.roman(glad(g).won), x, y - 0x3C);
     }
-    var frame: i32 = E.dsU8(GL(g, GL_KIND));
+    var frame: i32 = glad(g).kind;
     var fx: i32 = undefined;
     if (mine) {
         fx = x - 10;
     } else {
         frame += 2;
         fx = x + 10;
-        if (E.dsU8(GL(g, GL_STYLE)) == STYLE_CAT) fx += 15;
+        if (glad(g).style == STYLE_CAT) fx += 15;
     }
     draw(&s_show, frame, fx, y);
 }
@@ -181,7 +172,7 @@ fn card(slot: i32, g: i32, mine: bool) void { // 0xB71C
 /// Frees the offered gladiators that were not chosen.
 fn releaseOffer(list: *const [N_OFFERS]u8) void { // 0xB4D3
     for (list) |g| {
-        if (E.dsU8(GL(g, GL_STATUS)) == ST_OFFERED) E.dsW8(GL(g, GL_STATUS), 0);
+        if (glad(g).status == ST_OFFERED) glad(g).status = 0;
     }
 }
 
@@ -204,8 +195,8 @@ fn pick(list: *[N_OFFERS]u8) i32 { // 0xB50A
             if (!inRect(mx, my, x0, y0, x0 + 0x5B, y0 + 0x5B)) continue;
             const us: usize = @intCast(s);
             g = list[us];
-            E.dsW8(GL(g, GL_STATUS), ST_CHOSEN);
-            list[us] = @intCast(FIRST_CAT + E.rng(N_CATS)); // a big cat takes the empty place
+            glad(g).status = ST_CHOSEN;
+            list[us] = @intCast(FIRST_CAT + E.rng(C.N_CATS)); // a big cat takes the empty place
         }
         if (g < 0) { // as the original: once clicked, pointing at a card picks it
             _ = E.uiFrame(null);
@@ -213,7 +204,7 @@ fn pick(list: *[N_OFFERS]u8) i32 { // 0xB50A
         }
     }
     E.uiWaitRelease();
-    const cat = E.dsU8(GL(g, GL_STYLE)) == STYLE_CAT;
+    const cat = glad(g).style == STYLE_CAT;
     var tail: E.Text(14) = .{};
     _ = tail.append(E.dsStr(E.dsU16(PRICE_TAIL))); // " (20 Talents)"
     const names: u32 = if (cat) CAT_NAMES else LEVEL_NAMES;
@@ -229,9 +220,9 @@ fn pick(list: *[N_OFFERS]u8) i32 { // 0xB50A
         const r = E.menuRun(M_TRAIN);
         if (r == E.MENU_CANCEL) return NO_GLADIATOR;
         const cost: u32 = @as(u32, @bitCast(r + 1)) *% TRAIN_COST;
-        if (cost <= E.dsU16(ds.TALENTS)) {
-            E.dsW8(GL(g, GL_LEVEL), @truncate(@as(u32, @bitCast(r))));
-            E.dsW16(ds.TALENTS, @truncate(E.dsU16(ds.TALENTS) - cost));
+        if (cost <= game.talents) {
+            glad(g).level = @truncate(@as(u32, @bitCast(r)));
+            game.talents = @truncate(game.talents - cost);
             return g;
         }
         E.menuHilite(M_TRAIN, r, 0);
@@ -241,24 +232,24 @@ fn pick(list: *[N_OFFERS]u8) i32 { // 0xB50A
 
 /// Chooses both gladiators (and pays for training); true when both are chosen.
 fn selectPair() bool { // 0xB3BB
-    if (E.dsU16(ds.TALENTS) < 2 * TRAIN_COST) {
+    if (game.talents < 2 * TRAIN_COST) {
         E.messageBox(text_import.get_fixed_string(.you_cannot_afford_two_gladiators));
         return false;
     }
-    const saved = E.dsU16(ds.TALENTS);
+    const saved = game.talents;
     var list: [N_OFFERS]u8 = undefined;
     cardScreen();
     for (0..N_OFFERS) |s| {
-        const first = E.rng(N_GLADIATORS);
+        const first = E.rng(C.N_GLADIATORS);
         var i = first;
         list[s] = @intCast(i);
         while (true) {
-            if (E.dsU8(GL(i, GL_STATUS)) == 0) {
+            if (glad(i).status == 0) {
                 list[s] = @intCast(i);
-                E.dsW8(GL(i, GL_STATUS), ST_OFFERED);
+                glad(i).status = ST_OFFERED;
                 break;
             }
-            i = @rem(i + 1, N_GLADIATORS);
+            i = @rem(i + 1, C.N_GLADIATORS);
             if (i == first) break; // nobody free
         }
         card(@intCast(s), i, true);
@@ -272,10 +263,10 @@ fn selectPair() bool { // 0xB3BB
     }
     cardScreen();
     for (0..N_OFFERS) |s| card(@intCast(s), list[s], false);
-    if (E.dsU16(ds.TALENTS) < TRAIN_COST) {
+    if (game.talents < TRAIN_COST) {
         E.messageBox(text_import.get_fixed_string(.you_cannot_afford_a_second));
-        E.dsW16(ds.TALENTS, saved);
-        E.dsW8(GL(me, GL_STATUS), 0);
+        game.talents = saved;
+        glad(me).status = 0;
         releaseOffer(&list);
         return false;
     }
@@ -283,7 +274,7 @@ fn selectPair() bool { // 0xB3BB
     const foe = pick(&list);
     E.dsW8(FOE_GLADIATOR, @intCast(foe));
     if (foe == NO_GLADIATOR) {
-        E.dsW8(GL(me, GL_STATUS), 0);
+        glad(me).status = 0;
         releaseOffer(&list);
         return false;
     }
@@ -361,12 +352,12 @@ fn render() void { // 0xC1D4
 
 /// Sets up both fighters from the gladiator records.
 fn fightersInit(me: i32, foe: i32) void { // 0xC2B8
-    P.level = E.dsU8(GL(me, GL_LEVEL));
-    O.level = E.dsU8(GL(foe, GL_LEVEL));
+    P.level = glad(me).level;
+    O.level = glad(foe).level;
     P.move = 0;
     O.move = 0;
-    const pk: u32 = E.dsU8(GL(me, GL_KIND));
-    const ok: u32 = E.dsU8(GL(foe, GL_KIND));
+    const pk: u32 = glad(me).kind;
+    const ok: u32 = glad(foe).kind;
     P.table = E.dsU16(PLAYER_MOVES + 2 * pk);
     O.table = E.dsU16(FOE_MOVES + 2 * ok);
     P.ground = E.dsU8(PLAYER_GROUND + pk);
@@ -392,7 +383,7 @@ fn hit(att: *const Fighter, def: *Fighter) void { // 0xBBF8
 
 /// The opponent's next move, by distance and fighting style.
 fn foeAi(foe: i32) void { // 0xBC7C
-    const style = E.dsU8(GL(foe, GL_STYLE));
+    const style = glad(foe).style;
     if (O.health <= 0) {
         O.move = if (style == STYLE_CAT) 4 else 9;
         return;
@@ -557,19 +548,19 @@ fn fight(foe: i32) void { // 0xB82E
 
 /// A dead gladiator is replaced: same name, new number, record reset.
 fn replace(g: i32) void { // 0xC129
-    E.dsW8(GL(g, GL_LOST), 0);
-    E.dsW8(GL(g, GL_WON), 0);
-    E.dsW8(GL(g, GL_NUMBER), E.dsU8(GL(g, GL_NUMBER)) +% 1);
-    if (E.dsU8(GL(g, GL_STYLE)) != STYLE_CAT) {
-        E.dsW8(GL(g, GL_KIND), @intCast(E.rng(2)));
-        E.dsW8(GL(g, GL_STYLE), @intCast(E.rng(4)));
+    glad(g).lost = 0;
+    glad(g).won = 0;
+    glad(g).number = glad(g).number +% 1;
+    if (glad(g).style != STYLE_CAT) {
+        glad(g).kind = @intCast(E.rng(2));
+        glad(g).style = @intCast(E.rng(4));
     }
-    E.dsW8(GL(g, GL_STATUS), 0);
+    glad(g).status = 0;
 }
 
-/// Adds one to a gladiator's record field.
-fn count(g: i32, f: u32) void {
-    E.dsW8(GL(g, f), E.dsU8(GL(g, f)) +% 1);
+/// Adds one to a gladiator's bouts won or lost.
+fn count(v: *u8) void {
+    v.* +%= 1;
 }
 
 /// The crowd's thumbs: whether the loser lives; updates records, popularity and prestige.
@@ -581,25 +572,25 @@ fn verdict(me: i32, foe: i32) void { // 0xBE1A
     var bonus = false;
     const good = (@as(i32, O.level) + P.level + 2) * 2 < s_crowd;
     if (P.health > 0) {
-        count(me, GL_WON);
+        count(&glad(me).won);
         pwin = true;
         if (O.level > P.level) {
             E.prestige(@as(i32, O.level) - P.level);
             bonus = true;
         }
         E.prestige(3);
-    } else count(me, GL_LOST);
+    } else count(&glad(me).lost);
     if (O.health > 0) {
-        count(foe, GL_WON);
+        count(&glad(foe).won);
         owin = true;
         if (O.level < P.level) {
             E.prestige(@as(i32, P.level) - O.level);
             bonus = true;
         }
-        if (E.dsU8(GL(foe, GL_STYLE)) == STYLE_CAT) kill_me = true; // the cat does not spare him
+        if (glad(foe).style == STYLE_CAT) kill_me = true; // the cat does not spare him
     } else {
-        count(foe, GL_LOST);
-        if (E.dsU8(GL(foe, GL_STYLE)) == STYLE_CAT) kill_foe = true;
+        count(&glad(foe).lost);
+        if (glad(foe).style == STYLE_CAT) kill_foe = true;
     }
     if (bonus) E.prestige(3);
     if (!pwin and !owin) {
@@ -735,8 +726,8 @@ pub fn gladiatorShow() void { // ovl3 0xB110
     card(5, me, true);
     card(3, foe, false);
     E.spritesFree(&s_show);
-    const p_ok = E.spritesLoad(&s_pset, &a, E.dsStr(E.dsU16(PLAYER_SETS + 2 * @as(u32, E.dsU8(GL(me, GL_KIND)))))); // rman/rwimp
-    const o_ok = E.spritesLoad(&s_oset, &a, E.dsStr(E.dsU16(FOE_SETS + 2 * @as(u32, E.dsU8(GL(foe, GL_KIND)))))); // lman/lwimp/lcatN
+    const p_ok = E.spritesLoad(&s_pset, &a, E.dsStr(E.dsU16(PLAYER_SETS + 2 * @as(u32, glad(me).kind)))); // rman/rwimp
+    const o_ok = E.spritesLoad(&s_oset, &a, E.dsStr(E.dsU16(FOE_SETS + 2 * @as(u32, glad(foe).kind)))); // lman/lwimp/lcatN
     E.arcClose(&a);
     E.musicPlay(SONG_FANFARE);
     E.messageBox(text_import.get_fixed_string(.blank_before_fight));
@@ -751,18 +742,18 @@ pub fn gladiatorShow() void { // ovl3 0xB110
         fightersInit(me, foe);
         render();
         E.musicPlay(SONG_FIGHT);
-        E.dsW16(ds.GAMES_HELD, E.dsU16(ds.GAMES_HELD) +% 1); // games held
-        if (@as(i8, @bitCast(E.dsU8(ds.GAMES_CHANCE_ROME))) > C.GAMES_CHANCE_MIN) E.dsW8(ds.GAMES_CHANCE_ROME, C.GAMES_CHANCE_MIN);
-        E.dsW16(ds.GAMES_WANTED_ROME, 0); // Rome's demand is met
+        game.games_held = game.games_held +% 1; // games held
+        if (game.games_chance_rome > C.GAMES_CHANCE_MIN) game.games_chance_rome = C.GAMES_CHANCE_MIN;
+        game.games_wanted_rome = 0; // Rome's demand is met
         fight(foe);
         E.gfxTargetScreen();
-        E.dsW16(ds.LAST_SHOW_TURN, E.dsU16(ds.TURNS));
+        game.last_show_turn = game.turns;
         verdict(me, foe);
         E.gfxTargetScreen();
     }
     E.musicStop();
     E.messageBox(text_import.get_fixed_string(.blank_after_fight));
-    E.dsW8(GL(me, GL_STATUS), 0);
-    E.dsW8(GL(foe, GL_STATUS), 0);
+    glad(me).status = 0;
+    glad(foe).status = 0;
     freeAll();
 }

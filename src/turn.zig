@@ -9,6 +9,7 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const game = &@import("globals.zig").globals.game;
 const C = @import("constants.zig");
 const text_import = @import("text.zig");
 const data_import = @import("data.zig");
@@ -42,8 +43,6 @@ const MSG_FIELD = 0x3D8C; // "field of battle."
 const MSG_WAVES = 0x3D8E; // "rolling waves of destiny."
 // random events (root 0x1E96)
 const EVENTS = 0x0F02; // {u8 kind (0 once, 1 repeatable), s8 prestige, s8 talents} x 19
-const N_EVENTS = 19;
-const EVENT_HAPPENED = 0x0EDC; // u16 per event: 0xFFFF after a one-off event
 const EVENT_TEXTS = 0x0F48; // string pointers
 const EV_STORM_AT_SEA = 0;
 const EV_STORM_ANCHOR = 1;
@@ -92,21 +91,21 @@ fn subFloor(v: i32, d: i32, lim: i32) i32 {
 
 /// Changes prestige by d, kept within 0..PRESTIGE_MAX.
 pub fn prestige(d: i32) void { // root 0x7354
-    const s: i32 = E.dsS16(ds.PRESTIGE);
-    E.dsW16(ds.PRESTIGE, u16of(if (d >= 0) addCap(s, d, C.PRESTIGE_MAX) else subFloor(s, -d, 0)));
+    const s: i32 = game.prestige;
+    game.prestige = @bitCast(u16of(if (d >= 0) addCap(s, d, C.PRESTIGE_MAX) else subFloor(s, -d, 0)));
 }
 
 /// Recomputes the rank from prestige (never lowered; Caesar only while every province is
 /// Roman).
 fn rankUpdate() void { // root 0x7302
     var i: u32 = 0;
-    while (i < C.RANK_CAESAR and C.RANK_THRESHOLDS[i] < E.dsS16(ds.PRESTIGE)) i += 1;
-    if (E.dsU8(ds.RANK) < i) E.dsW8(ds.RANK, @intCast(i));
-    if (E.dsU8(ds.RANK) == C.RANK_CAESAR) { // Caesar needs every province
+    while (i < C.RANK_CAESAR and C.RANK_THRESHOLDS[i] < game.prestige) i += 1;
+    if (game.rank < i) game.rank = @intCast(i);
+    if (game.rank == C.RANK_CAESAR) { // Caesar needs every province
         var p: i32 = 0;
         while (p < C.N_PROVINCES) : (p += 1) {
             if (data_import.get_province(p).get_province_status() == .free) {
-                E.dsW8(ds.RANK, C.RANK_CAESAR - 1);
+                game.rank = C.RANK_CAESAR - 1;
                 break;
             }
         }
@@ -130,8 +129,8 @@ fn distToRome(loc: i32) i32 { // province +0x1E, seas DS:0x3D55
 
 /// Popularity after losing a province: |(5 - status) * pop| / 4 (0x0D38, 0x5195).
 fn losePopularity(status: C.ProvinceStatus) void {
-    const v = (5 - @as(i32, @intFromEnum(status))) * E.dsU8(ds.POPULARITY);
-    E.dsW8(ds.POPULARITY, u8of(@as(i32, @intCast(@abs(v))) >> 2));
+    const v = (5 - @as(i32, @intFromEnum(status))) * game.popularity;
+    game.popularity = u8of(@as(i32, @intCast(@abs(v))) >> 2);
 }
 
 /// Prestige lost with a province: 5 for the small ones, 30 for Aegyptus, 15 otherwise.
@@ -374,7 +373,7 @@ fn spawnNative() void { // root 0x4E4D
 
 /// A great enemy invades (chances by era): Carthage, the Gauls, ...
 fn spawnForeign() void { // root 0x4DD5
-    const g: u32 = @min((@as(u32, E.dsU16(ds.TURNS)) -% 5) >> 3, 4);
+    const g: u32 = @min((@as(u32, game.turns) -% 5) >> 3, 4);
     const r = E.rng(100);
     var sum: i32 = 0;
     var e: u32 = 0;
@@ -501,7 +500,7 @@ fn enemyMove(e: i32) void { // root 0x4F47
 
 /// The enemies' part of the year: moves, invasions, risings, regrowth and enemy fleets.
 fn enemiesTurn() void { // root 0x4C44
-    if (E.dsU16(ds.TURNS) < 5) return;
+    if (game.turns < 5) return;
     var e: i32 = 0;
     while (e < C.N_LAND_ENEMIES) : (e += 1) {
         if (active(e)) enemyMove(e);
@@ -553,16 +552,16 @@ fn enemiesTurn() void { // root 0x4C44
 
 /// Rome or a governor may demand games; the chances grow every year.
 fn gamesRequests() void {
-    if (E.dsU16(ds.GAMES_WANTED_GOV) == 0 and E.rng(100) < s8(E.dsU8(ds.GAMES_CHANCE_ROME))) E.dsW16(ds.GAMES_WANTED_ROME, C.FLAG_ON);
-    if (E.dsU16(ds.GAMES_WANTED_ROME) == 0 and E.rng(100) < s8(E.dsU8(ds.GAMES_CHANCE_GOV))) E.dsW16(ds.GAMES_WANTED_GOV, C.FLAG_ON);
-    E.dsW8(ds.GAMES_CHANCE_ROME, u8of(addCap(s8(E.dsU8(ds.GAMES_CHANCE_ROME)), 5, 100)));
-    E.dsW8(ds.GAMES_CHANCE_GOV, u8of(addCap(s8(E.dsU8(ds.GAMES_CHANCE_GOV)), 5, 100)));
-    if (E.dsU16(ds.GAMES_WANTED_ROME) != 0) { // Rome wants games
+    if (game.games_wanted_gov == 0 and E.rng(100) < @as(i32, game.games_chance_rome)) game.games_wanted_rome = C.FLAG_ON;
+    if (game.games_wanted_rome == 0 and E.rng(100) < @as(i32, game.games_chance_gov)) game.games_wanted_gov = C.FLAG_ON;
+    game.games_chance_rome = @bitCast(u8of(addCap(@as(i32, game.games_chance_rome), 5, 100)));
+    game.games_chance_gov = @bitCast(u8of(addCap(@as(i32, game.games_chance_gov), 5, 100)));
+    if (game.games_wanted_rome != 0) { // Rome wants games
         if (data_import.get_province(C.ITALIA).get_province_status() == .citizens) E.messageBox(text_import.get_fixed_string(.the_people_of_rome_are_bored));
         return;
     }
-    if (E.dsU16(ds.GAMES_WANTED_GOV) == 0) return;
-    if (E.dsU8(ds.GAMES_GOVERNOR) == 0) { // pick a governor
+    if (game.games_wanted_gov == 0) return;
+    if (game.games_governor == 0) { // pick a governor
         var n: i32 = 0;
         var p: i32 = 1;
         while (p < C.FIRST_SEA) : (p += 1) {
@@ -570,23 +569,23 @@ fn gamesRequests() void {
         }
         if (n > 0) {
             var r: i32 = s8(u8of(E.rng(n)));
-            E.dsW8(ds.GAMES_GOVERNOR, 1);
+            game.games_governor = 1;
             p = 1;
             while (p < C.FIRST_SEA) : (p += 1) {
                 if (data_import.get_province(p).get_province_status() == .free) continue;
                 if (r == 0) {
-                    E.dsW8(ds.GAMES_GOVERNOR, @intCast(p));
+                    game.games_governor = @intCast(p);
                     break;
                 }
                 r -= 1;
             }
         }
     }
-    if (E.dsU8(ds.GAMES_GOVERNOR) != 0) {
+    if (game.games_governor != 0) {
         var b: E.Text(200) = .{};
-        _ = b.append(text_import.get_fixed_string(.the_governor_of)).append(provName(s8(E.dsU8(ds.GAMES_GOVERNOR)))).append(text_import.get_fixed_string(.requests_that_games_be_held));
+        _ = b.append(text_import.get_fixed_string(.the_governor_of)).append(provName(s8(game.games_governor))).append(text_import.get_fixed_string(.requests_that_games_be_held));
         E.messageBox(b.z());
-    } else E.dsW16(ds.GAMES_WANTED_GOV, 0);
+    } else game.games_wanted_gov = 0;
 }
 
 /// A storm: each Roman fleet at sea loses pct% of its ships (and the men they carried).
@@ -625,21 +624,21 @@ fn storm(pct: u32) u32 { // events 0/1: ships lost at sea
 /// The year-end extras: games requests, then a random event with a 20% chance.
 fn randomEvent(income: u32) void {
     gamesRequests();
-    if (E.dsU16(ds.GAMES_WANTED_ROME) != 0 or E.dsU16(ds.GAMES_WANTED_GOV) != 0 or E.rng(100) >= EVENT_CHANCE) return;
+    if (game.games_wanted_rome != 0 or game.games_wanted_gov != 0 or E.rng(100) >= EVENT_CHANCE) return;
     var ev: u32 = undefined;
     while (true) {
-        ev = @intCast(E.rng(N_EVENTS));
+        ev = @intCast(E.rng(C.N_EVENTS));
         const kind = E.dsU8(EVENTS + 3 * ev);
-        if ((kind == 0 and E.dsU16(EVENT_HAPPENED + 2 * ev) == 0) or kind == 1) break;
+        if ((kind == 0 and game.events_happened[ev] == 0) or kind == 1) break;
     }
-    E.dsW16(EVENT_HAPPENED + 2 * ev, C.FLAG_ON); // one-off events happen once
+    game.events_happened[ev] = C.FLAG_ON; // one-off events happen once
     var b: E.Text(400) = .{};
     if (ev <= EV_STORM_ANCHOR) {
         const lost = storm(@as(u32, if (ev == EV_STORM_AT_SEA) 10 else 0) + @as(u32, @intCast(E.rng(10))));
         if (lost == 0) return;
         _ = b.append(strAt(MSG_STORMS)).append(strAt(if (ev == EV_STORM_AT_SEA) MSG_CAUGHT else MSG_AT_ANCHOR)).d(lost).append(strAt(MSG_SHIPS_LOST));
     } else if (ev == EV_PROMOTION) { // the name of the next rank
-        _ = b.append(strAt(EVENT_TEXTS + 2 * ev)).append(C.RANK_NAMES[@min(@as(usize, E.dsU8(ds.RANK)) + 1, C.N_RANKS - 1)]).append(text_import.get_fixed_string(.period));
+        _ = b.append(strAt(EVENT_TEXTS + 2 * ev)).append(C.RANK_NAMES[@min(@as(usize, game.rank) + 1, C.N_RANKS - 1)]).append(text_import.get_fixed_string(.period));
     } else if (ev == EV_DISEASE) { // plague: always legion 0's location (rng(0))
         var any = false;
         var i: i32 = 0;
@@ -661,7 +660,7 @@ fn randomEvent(income: u32) void {
     } else _ = b.append(strAt(EVENT_TEXTS + 2 * ev));
     prestige(s8(E.dsU8(EVENTS + 1 + 3 * ev)));
     const m = s8(E.dsU8(EVENTS + 2 + 3 * ev));
-    var t: u32 = E.dsU16(ds.TALENTS);
+    var t: u32 = game.talents;
     if (m == TALENTS_HALF) {
         t -%= income >> 1;
     } else if (m == TALENTS_ALL) {
@@ -669,7 +668,7 @@ fn randomEvent(income: u32) void {
     } else if (m < 0) {
         t = if (@as(u32, @intCast(-m)) < t) t - @as(u32, @intCast(-m)) else 0;
     } else t += @intCast(m);
-    E.dsW16(ds.TALENTS, @truncate(t));
+    game.talents = @truncate(t);
     E.messageBox(b.z());
 }
 
@@ -681,9 +680,9 @@ fn loyalty(province: *const ds.province_struct, st: C.ProvinceStatus, pop: u32, 
     const q: u32 = if (pop != 0) @as(u32, @as(u16, @truncate(50 * @as(u32, province.manpower)))) / pop else 0;
     const tax_part: i16 = @truncate(@divTrunc(@as(i32, @as(i16, @truncate(@as(i32, province.last_tax) * -50))), wealth + 1));
     const l: u16 = u16of(@as(i32, @intCast(q)) + tax_part + 50);
-    const pop8: u32 = E.dsU8(ds.POPULARITY);
+    const pop8: u32 = game.popularity;
     const v: i16 = if (is_italia)
-        @bitCast(@as(u16, @truncate(@as(u64, @bitCast(@divTrunc(@as(i64, pop8 * l) * E.dsS16(ds.PRESTIGE), 25500))))))
+        @bitCast(@as(u16, @truncate(@as(u64, @bitCast(@divTrunc(@as(i64, pop8 * l) * game.prestige, 25500))))))
     else
         @bitCast(@as(u16, @truncate((@as(u32, @bitCast(@as(i32, @intCast(pop8)) * @intFromEnum(st))) *% l) / 400)));
     return @intCast(std.math.clamp(v, 1, 99));
@@ -692,12 +691,12 @@ fn loyalty(province: *const ds.province_struct, st: C.ProvinceStatus, pop: u32, 
 /// End Turn: the whole year (legions, provinces, revolts, enemies, prestige, rank, events).
 pub fn endTurn() void {
     var income: u32 = 0;
-    E.dsW8(ds.POPULARITY, u8of(addCap(E.dsU8(ds.POPULARITY), 5, 100)));
+    game.popularity = u8of(addCap(game.popularity, 5, 100));
     const italia = data_import.get_province(C.ITALIA);
-    if (E.dsU16(ds.GAMES_WANTED_ROME) != 0) { // games demanded and not held
+    if (game.games_wanted_rome != 0) { // games demanded and not held
         italia.unrest = @bitCast(u8of(addCap(italia.unrest, 15, 100)));
-    } else if (E.dsU16(ds.GAMES_WANTED_GOV) != 0) {
-        const games_province = data_import.get_province(s8(E.dsU8(ds.GAMES_GOVERNOR)));
+    } else if (game.games_wanted_gov != 0) {
+        const games_province = data_import.get_province(s8(game.games_governor));
         games_province.unrest = @bitCast(u8of(addCap(games_province.unrest, 15, 100)));
     }
     var i: i32 = 0;
@@ -763,8 +762,8 @@ pub fn endTurn() void {
         }
         if (tax >= 0) province.last_tax = u8of(tax);
         if (province.tribute_max < province.tribute) { // policy above the allowed level
-            const pp = E.dsU8(ds.POPULARITY);
-            E.dsW8(ds.POPULARITY, if (pp < 15) 0 else pp - 15);
+            const pp = game.popularity;
+            game.popularity = if (pp < 15) 0 else pp - 15;
             // (the original also adds 30 to unrest here, but overwrites it right after)
         }
         unrest = s8(u8of(unrest));
@@ -775,7 +774,7 @@ pub fn endTurn() void {
         st = province.get_province_status();
         if (st == .free or data_import.get_province(C.ITALIA).get_province_status() == .free) continue;
         income += province.last_tax;
-        if (u8of(25 * @as(i32, @intFromEnum(st))) < E.dsU8(ds.POPULARITY) and province.years > 5 and province.get_morale() >= C.MORALE_RESTLESS) {
+        if (u8of(25 * @as(i32, @intFromEnum(st))) < game.popularity and province.years > 5 and province.get_morale() >= C.MORALE_RESTLESS) {
             province.years = 0; // promotion: occupied -> ally -> ...
             if (@intFromEnum(st) >= @intFromEnum(MAX_STATUS)) {
                 province.set_province_status(MAX_STATUS);
@@ -786,18 +785,15 @@ pub fn endTurn() void {
         }
     }
     enemiesTurn();
-    if (E.dsU8(ds.POPULARITY) > 75) prestige(1);
+    if (game.popularity > 75) prestige(1);
     rankUpdate();
-    E.dsW16(ds.TURNS, E.dsU16(ds.TURNS) +% 1);
+    game.turns = game.turns +% 1;
     E.mapDraw();
-    E.dsW16(ds.TALENTS, @truncate(E.dsU16(ds.TALENTS) +% income));
+    game.talents = @truncate(game.talents +% income);
     // 32-bit tribute total; the original adds the "last tax" of province 27 here, one past the
     // table: the byte there in DGROUP
-    var tot: u32 = E.dsU16(ds.TRIBUTE_TOTAL) | @as(u32, E.dsU16(ds.TRIBUTE_TOTAL + 2)) << 16;
-    tot +%= E.dsU8(ds.PROVINCES + 32 * @as(u32, @intCast(p)) + 0x15);
-    E.dsW16(ds.TRIBUTE_TOTAL, @truncate(tot));
-    E.dsW16(ds.TRIBUTE_TOTAL + 2, @truncate(tot >> 16));
-    if (E.dsU16(ds.TURNS) > 4) randomEvent(income);
+    game.tribute_total +%= E.dsU8(ds.PROVINCES + 32 * @as(u32, @intCast(p)) + 0x15);
+    if (game.turns > 4) randomEvent(income);
 }
 
 /// Checks after every action in the main loop (root 0x096E-0x09A4). Returns 1 when the game
@@ -812,7 +808,7 @@ pub fn gameOverCheck() bool {
         E.messageBox(text_import.get_fixed_string(.sic_transit_gloria_mundi));
         return true;
     }
-    if (E.dsU8(ds.RANK) == C.RANK_CAESAR) { // ovl4 0xDF88: end summary
+    if (game.rank == C.RANK_CAESAR) { // ovl4 0xDF88: end summary
         E.endSummary();
         return true;
     }

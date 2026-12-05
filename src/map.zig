@@ -4,6 +4,7 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const game = &@import("globals.zig").globals.game;
 const C = @import("constants.zig");
 const text_import = @import("text.zig");
 const data_import = @import("data.zig");
@@ -49,7 +50,7 @@ fn drawAtLocation(frame: i32, loc: i32) void {
 
 /// Draws the year box: "275 BC" counting down, then AD.
 fn drawYear() void { // root 0x4A44
-    const y = YEAR_ZERO - @as(i32, E.dsU16(ds.TURNS));
+    const y = YEAR_ZERO - @as(i32, game.turns);
     var buf: E.Text(24) = .{};
     _ = buf.d(@abs(y)).append(if (y > 0) " BC" else " AD");
     const x0 = E.dsS16(RECT_YEAR);

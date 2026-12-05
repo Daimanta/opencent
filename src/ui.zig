@@ -9,6 +9,7 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const game = &@import("globals.zig").globals.game;
 const C = @import("constants.zig");
 const sys = @import("sys.zig");
 const text_import = @import("text.zig");
@@ -477,8 +478,6 @@ fn editLine(buf: []u8, x: i32, y: i32, maxlen: i32, maxx: i32) bool {
 const N_SLOTS = 9; // save slots 0.CSV .. 8.CSV
 const SLOT_NAMES = 0xA6C0; // 9 x 49 bytes
 const SLOT_NAME_SIZE = 49;
-const SAVE_NAME = 0xA8F0; // save block 1
-const SAVE_NAME_LEN = 48;
 const SLOT_MENU = 0x5BCC;
 const SLOT_X = 0x41; // names in the slot menu
 const SLOT_Y = 0x3F;
@@ -503,14 +502,14 @@ fn scanSlots() void {
     while (i < N_SLOTS) : (i += 1) {
         var fname: [8]u8 = undefined;
         var path: [1400]u8 = undefined;
-        var hdr: [ds.SAVE_VERSION_LEN + SAVE_NAME_LEN]u8 = undefined;
+        var hdr: [C.SAVE_VERSION.len + C.SAVE_NAME_LEN]u8 = undefined;
         const dst = E.dsMut(slotName(i));
         @memset(dst[0..SLOT_NAME_SIZE], 0);
         const p = E.join(&path, &.{ E.dataDir(), "/", slotFile(&fname, i) });
         const f = sys.openRead(p) orelse continue;
         if (sys.readStart(f, &hdr) == hdr.len and
-            std.mem.eql(u8, hdr[0..ds.SAVE_VERSION_LEN], E.dsPtr(ds.SAVE_VERSION)[0..ds.SAVE_VERSION_LEN]))
-            @memcpy(dst[0..SAVE_NAME_LEN], hdr[ds.SAVE_VERSION_LEN..]);
+            std.mem.eql(u8, hdr[0..C.SAVE_VERSION.len], C.SAVE_VERSION))
+            @memcpy(dst[0..C.SAVE_NAME_LEN], hdr[C.SAVE_VERSION.len..]);
         sys.close(f);
     }
 }
@@ -536,10 +535,9 @@ fn pickSlot(title: sttx.Id) i32 {
 fn saveGame() void { // root 0x7651
     const slot = pickSlot(.select_a_save_position);
     if (slot == E.MENU_CANCEL) return;
-    const name = E.dsMut(SAVE_NAME); // 0x7876
-    @memset(name[0..SAVE_NAME_LEN], 0);
+    var name: [C.SAVE_NAME_LEN + 1]u8 = @splat(0); // the line editor's buffer (0x7876)
     const old = std.mem.sliceTo(E.dsStr(slotName(slot)), 0);
-    const keep = @min(old.len, SAVE_NAME_LEN - 1);
+    const keep = @min(old.len, C.SAVE_NAME_LEN - 1);
     @memcpy(name[0..keep], old[0..keep]);
     G.g_text_color = C.ERASE_COLOR;
     E.textDrawCentered(text_import.get_fixed_string(.select_a_save_position), E.SCR_W / 2, SLOT_TITLE_Y);
@@ -547,12 +545,14 @@ fn saveGame() void { // root 0x7651
     E.textDrawCentered(text_import.get_fixed_string(.enter_a_game_description), E.SCR_W / 2, SLOT_TITLE_Y);
     G.g_color = C.PANEL_COLOR;
     G.g_text_color = E.COL_BLACK;
-    if (!editLine(name[0 .. SAVE_NAME_LEN + 1], SLOT_X, SLOT_Y + SLOT_DY * slot, SAVE_NAME_LEN, SLOT_MAX_X)) return;
-    if (name[0] == 0) {
+    const ok = editLine(name[0 .. C.SAVE_NAME_LEN + 1], SLOT_X, SLOT_Y + SLOT_DY * slot, C.SAVE_NAME_LEN, SLOT_MAX_X);
+    if (ok and name[0] == 0) {
         const u = text_import.get_fixed_string(.untitled);
         @memcpy(name[0..u.len], u);
         name[u.len] = 0;
     }
+    @memcpy(&game.save_name, name[0..C.SAVE_NAME_LEN]); // the original edits it in place, also on Esc
+    if (!ok) return;
     var fname: [8]u8 = undefined;
     if (!E.gameSaveFile(slotFile(&fname, slot)))
         messageBox(text_import.get_fixed_string(.save_failed_could_not_create)); // "Save Failed\nCould not create file"
@@ -623,16 +623,14 @@ fn fineTuning() void {
 fn difficulty() void {
     while (true) {
         menuDraw(M_DIFFICULTY, .bevel);
-        var cur: i32 = E.dsU8(ds.DIFFICULTY);
-        var i: u32 = 1;
-        while (i < C.N_DIFF) : (i += 1) {
-            if (E.dsU8(ds.DIFFICULTY + i) != E.dsU8(ds.DIFFICULTY)) cur = C.DIFF_MIXED;
+        var cur: i32 = game.difficulty[0];
+        for (game.difficulty[1..]) |d| {
+            if (d != game.difficulty[0]) cur = C.DIFF_MIXED;
         }
         menuHilite(M_DIFFICULTY, cur, 1);
         const r = menuRun(M_DIFFICULTY);
         if (r < C.N_DIFF) {
-            i = 0;
-            while (i < C.N_DIFF) : (i += 1) E.dsW8(ds.DIFFICULTY + i, @intCast(r));
+            game.difficulty = @splat(@intCast(r));
             return;
         }
         if (r != C.DIFF_MIXED) return; // Fine Tuning

@@ -17,6 +17,12 @@ pub const N_NEIGHBOURS = 8;
 pub const N_RANK_STEPS = 8; // thresholds at RANK_THRESHOLDS
 pub const N_SHIP_TYPES = 3;
 pub const N_DIFF = 4;
+pub const N_GLADIATORS = 10; // the gladiator school (saved) ...
+pub const N_CATS = 3; // ... and the three big cats after them (records 10-12, not saved)
+pub const N_EVENTS = 19; // random events at the end of a turn
+pub const N_CHARIOT_TYPES = 3; // light, medium, heavy
+pub const SAVE_NAME_LEN = 48; // the description of a save game
+pub const SAVE_VERSION = "10A\x00"; // the first bytes of a save game, checked on load
 
 // ---- special values and record numbers ----
 pub const NONE = 0xFF; // empty record / no legion, fleet, commander

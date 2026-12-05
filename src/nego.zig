@@ -7,6 +7,7 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const game = &@import("globals.zig").globals.game;
 const C = @import("constants.zig");
 const sys = @import("sys.zig");
 const text_import = @import("text.zig");
@@ -448,7 +449,7 @@ fn conquered(q: i32, r: i32) bool {
         const province = data_import.get_province(q);
         province.status = @intFromEnum(C.ProvinceStatus.occupied);
         province.years = 0;
-        province.tribute = E.dsU8(ds.TRIBUTE_POLICY);
+        province.tribute = game.tribute_policy;
     }
     return r != 0;
 }
@@ -505,7 +506,7 @@ pub fn provinceEnter(i: i32, q: i32) bool {
     var st: i32 = TALK_HOSTILE;
     var result = false;
     var done = false;
-    var level: i32 = E.dsU8(ds.POPULARITY) / 34;
+    var level: i32 = game.popularity / 34;
     const stride: i32 = E.dsU8(REPLY_STRIDE + uq);
     var weak: i32 = 0;
     const answers: u32 = E.dsU16(ANSWERS + 2 * uq);
@@ -514,7 +515,7 @@ pub fn provinceEnter(i: i32, q: i32) bool {
     const ours = @as(u32, legion.infantry) + legion.cavalry;
     const theirs = @as(u32, province.native_infantry) + province.native_cavalry;
     if (ours < theirs) weak = stride; // our legion is the weaker army
-    if (E.dsU8(NEED_RANK + uq) <= E.dsU8(ds.RANK) and E.dsU8(NEED_POPULARITY + uq) <= E.dsU8(ds.POPULARITY)) st = TALK_FRIENDLY;
+    if (E.dsU8(NEED_RANK + uq) <= game.rank and E.dsU8(NEED_POPULARITY + uq) <= game.popularity) st = TALK_FRIENDLY;
     while (!done and !E.intro_vars.g_quit) {
         leaderSays(&t, st); // the leader speaks
         const code = answersMenu(answers, st);
@@ -542,7 +543,7 @@ pub fn provinceEnter(i: i32, q: i32) bool {
             province.tribute = @intFromEnum(offered);
             province.tribute_max = @intFromEnum(offered);
             province.status = @intFromEnum(C.ProvinceStatus.ally);
-            E.dsW16(ds.ALLIES, E.dsU16(ds.ALLIES) +% 1);
+            game.allies = game.allies +% 1;
             province.years = 0;
             const mp = @as(u32, province.manpower) + province.native_cavalry + province.native_infantry; // their army joins
             const pop: u32 = province.population;
