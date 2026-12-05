@@ -7,6 +7,7 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const C = @import("constants.zig");
 const sys = @import("sys.zig");
 const text_import = @import("text.zig");
 const data_import = @import("data.zig");
@@ -87,8 +88,8 @@ fn tableStr(table: u32, i: u32) []const u8 {
 }
 /// The fleets of the enemy that came from province q disappear (root 0x541D).
 fn removeHomeFleets(q: i32) void {
-    var f: i32 = ds.FIRST_ENEMY_FLEET;
-    while (f < ds.N_FLEETS) : (f += 1) {
+    var f: i32 = C.FIRST_ENEMY_FLEET;
+    while (f < C.N_FLEETS) : (f += 1) {
         var fleet = data_import.get_fleet(f);
         if (fleet.home == q) {
             fleet.set_status(.none);
@@ -103,16 +104,16 @@ fn removeHomeFleets(q: i32) void {
 pub fn foreignProvince(p: i32) void {
     var b: E.Text(160) = .{};
     var e: i32 = 0;
-    while (e < ds.N_LAND_ENEMIES) : (e += 1) {
+    while (e < C.N_LAND_ENEMIES) : (e += 1) {
         const enemy = data_import.get_enemy(e);
         if (enemy.active != 0 and enemy.location == p) break;
     }
-    if (e < ds.N_LAND_ENEMIES) {
+    if (e < C.N_LAND_ENEMIES) {
         const enemy = data_import.get_enemy(e);
         _ = b.append(text_import.get_fixed_string(sttx.STR_MARAUDING_ARMY_OF)).append(provName(enemy.home)).append(text_import.get_fixed_string(sttx.STR_IN));
-    } else if (p >= ds.FIRST_SEA) {
-        var f: i32 = ds.FIRST_ENEMY_FLEET;
-        while (f < ds.N_FLEETS) : (f += 1) {
+    } else if (p >= C.FIRST_SEA) {
+        var f: i32 = C.FIRST_ENEMY_FLEET;
+        while (f < C.N_FLEETS) : (f += 1) {
             const fleet = data_import.get_fleet(f);
             if (fleet.get_status() != .none and fleet.sea == p) {
                 _ = b.append(tableStr(ds.FLEET_NAMES, @intCast(f))).append(text_import.get_fixed_string(sttx.STR_IN_2));
@@ -138,7 +139,7 @@ fn prompt() void { // root 0x7CDD
     G.g_text_color = E.COL_PROMPT;
     E.textDrawCentered(E.dsStr(E.dsU16(ds.CONTINUE_PROMPT)), PROMPT_X, PROMPT_Y);
     E.uiWaitClick();
-    G.g_text_color = ds.ERASE_COLOR;
+    G.g_text_color = C.ERASE_COLOR;
     E.textDrawCentered(E.dsStr(E.dsU16(ds.CONTINUE_PROMPT)), PROMPT_X, PROMPT_Y);
 }
 
@@ -196,7 +197,7 @@ fn say(text: []const u8, color: i32, quote: u8) void {
             if (s_ty + lh > TEXT_Y1) { // scroll up one line
                 copyRect(G.g_dst, TEXT_X0, TEXT_Y0 + lh, TEXT_X1, TEXT_Y1, TEXT_X0, TEXT_Y0);
                 s_ty -= lh;
-                G.g_color = ds.PANEL_COLOR;
+                G.g_color = C.PANEL_COLOR;
                 E.gfxFillRect(TEXT_X0, s_ty, TEXT_X1, s_ty + lh);
             }
             E.textDraw(&line, TEXT_X0, s_ty);
@@ -274,7 +275,7 @@ fn scoutReport(p: i32, a: *const E.Archive) void {
     _ = b.append(text_import.get_fixed_string(sttx.STR_THE_WEALTH_OF)).append(provName(p)).append(text_import.get_fixed_string(sttx.STR_IS))
         .append(tableStr(WEALTH_WORDS, @min(province.treasure / 40, 3)))
         .append(text_import.get_fixed_string(sttx.STR_THE_ARMY_IS)).append(tableStr(ARMY_WORDS, @min(army, 3))).append(text_import.get_fixed_string(sttx.STR_AND_THE_SOLDIERS_ARE_KNOWN))
-        .append(tableStr(COURAGE_WORDS, province.courage / ds.LEVEL_STEP));
+        .append(tableStr(COURAGE_WORDS, province.courage / C.LEVEL_STEP));
     say(b.z(), 0, 0); // "The wealth of X is ..., the army is ..."
     prompt();
     blank(2);
@@ -294,7 +295,7 @@ fn separator() void { // root 0x71DF
     E.gfxHline(1, E.SCENE_H - 2, E.SCR_W - 1);
     G.g_color = E.COL_GREY;
     E.gfxHline(2, E.SCENE_H - 1, E.SCR_W - 1);
-    G.g_color = ds.SCREEN_FILL;
+    G.g_color = C.SCREEN_FILL;
     E.gfxPutPixel(0, E.SCENE_H - 2);
     E.gfxPutPixel(0, E.SCENE_H - 1);
     E.gfxPutPixel(1, E.SCENE_H - 1);
@@ -313,7 +314,7 @@ fn audienceOpen(p: i32, t: *Texts) bool {
     var a: E.Archive = undefined;
     if (!E.arcOpen(&a, "MNEGO")) return false;
     E.gfxTargetBg();
-    G.g_color = ds.SCREEN_FILL;
+    G.g_color = C.SCREEN_FILL;
     E.gfxFillRect(0, E.SCENE_H, E.SCR_W - 1, E.SCR_H - 1);
     E.provinceScene(p); // 0x70DE, draws offscreen
     copyRect(&G.g_bg, 0x9F, 0, 0xFE, E.SCENE_H, LEADER_X0 + 1, LEADER_Y0 + 1); // scenery behind the leader
@@ -325,19 +326,19 @@ fn audienceOpen(p: i32, t: *Texts) bool {
     }
     var text: E.Text(16) = .{};
     t.b = E.arcLoad(&a, provFile(&text, "text", p, ".lzw"));
-    if (p == ds.AEGYPTUS) {
+    if (p == C.AEGYPTUS) {
         _ = E.spritesLoad(&s_love1, &a, "love1");
         _ = E.spritesLoad(&s_love2, &a, "love2");
     }
     _ = E.spritesLoad(&s_tab, &a, "tab");
     E.gfxTargetScreen();
     E.gfxCopyBg(0, 0, E.SCR_W - 1, E.SCENE_H - 1);
-    G.g_color = ds.SCREEN_FILL;
+    G.g_color = C.SCREEN_FILL;
     E.gfxFillRect(0, E.SCENE_H, E.SCR_W - 1, E.SCR_H - 1);
     separator();
     G.g_text_color = E.COL_BLACK;
     E.textDrawCentered(provName(p), E.SCR_W / 2, E.SCENE_H);
-    G.g_color = ds.PANEL_COLOR;
+    G.g_color = C.PANEL_COLOR;
     E.gfxFillRect(0x75, 0x52, 0x133, 0xC0); // text window
     var k: i32 = 0;
     while (k < WINDOW_TABS and k < s_tab.count()) : (k += 1) E.gfxDrawPic(&s_tab.frames[@intCast(k)], 0x71, 0x4F);
@@ -403,7 +404,7 @@ fn cleopatraIntro() void { // 0x62E6
     prompt();
     E.musicPlay(SONG_CLEOPATRA);
     drawLove(&s_love2, 2, 0, 0);
-    G.g_color = ds.SCREEN_FILL;
+    G.g_color = C.SCREEN_FILL;
     E.gfxFillRect(ANSWER_X0, ANSWER_Y0, ANSWER_X1, ANSWER_Y1);
     say(text_import.get_fixed_string(sttx.STR_CLEOPATRA_ENTERTAINS_THE), E.COL_BLACK, 0);
     blank(1);
@@ -417,11 +418,11 @@ fn cleopatraIntro() void { // 0x62E6
 /// The night with Cleopatra; she blinks now and then until a click.
 fn cleopatraNight() void { // 0x63D4
     blank(2);
-    G.g_color = ds.SCREEN_FILL;
+    G.g_color = C.SCREEN_FILL;
     E.gfxFillRect(ANSWER_X0, ANSWER_Y0, ANSWER_X1, ANSWER_Y1);
     loveScene();
     delay(T_LONG_PAUSE);
-    G.g_color = ds.SCREEN_FILL;
+    G.g_color = C.SCREEN_FILL;
     E.gfxFillRect(LEADER_X0, LEADER_Y0, LEADER_X1 + 2, LEADER_Y1 + 2); // portrait and its shadow
     drawLove(&s_love2, 2, 0, 0);
     G.g_text_color = E.COL_PROMPT;
@@ -446,7 +447,7 @@ fn cleopatraNight() void { // 0x63D4
 fn conquered(q: i32, r: i32) bool {
     if (r != 0) {
         var province = data_import.get_province(q);
-        province.status = @intFromEnum(ds.ProvinceStatus.occupied);
+        province.status = @intFromEnum(C.ProvinceStatus.occupied);
         province.years = 0;
         province.tribute = E.dsU8(ds.TRIBUTE_POLICY);
         data_import.write_province(q, province);
@@ -474,7 +475,7 @@ fn answersMenu(answers: u32, st: i32) [N_ANSWERS]u8 {
         E.dsW8(item + ds.MITEM_KEY, E.dsU8(ANSWER_KEYS + ty));
     }
     E.gfxTargetBg(); // the answer tabs
-    G.g_color = ds.PANEL_COLOR;
+    G.g_color = C.PANEL_COLOR;
     E.gfxFillRect(0x0A, 0x97, 0x67, 0xC5);
     var k: i32 = WINDOW_TABS;
     while (k < 2 * WINDOW_TABS and k < s_tab.count()) : (k += 1)
@@ -496,7 +497,7 @@ pub fn provinceEnter(i: i32, q: i32) bool {
         _ = b.append(E.roman(legion.number)).append(legion.get_name())
             .append(E.dsStr(E.dsU16(REVOLT_MSG_1))).append(provName(q)).append(E.dsStr(E.dsU16(REVOLT_MSG_2)));
         E.messageBox(b.z());
-        const r = conquered(q, E.battleLand(q, i, ds.REBELS));
+        const r = conquered(q, E.battleLand(q, i, C.REBELS));
         if (r) removeHomeFleets(q);
         return r;
     }
@@ -528,7 +529,7 @@ pub fn provinceEnter(i: i32, q: i32) bool {
         if (ty <= AT_WAR) {
             if (ty == AT_WITHDRAW) {
                 delay(T_PAUSE);
-            } else result = conquered(q, E.battleLand(q, i, ds.REBELS));
+            } else result = conquered(q, E.battleLand(q, i, C.REBELS));
             break;
         }
         delay(T_PAUSE);
@@ -539,10 +540,10 @@ pub fn provinceEnter(i: i32, q: i32) bool {
             st = E.dsU8(replies +% @as(u32, @bitCast(stride * level * 2)) +% step);
         }
         if (st == TALK_ALLIANCE) {
-            const offered: ds.Tribute = @enumFromInt(r + 1);
+            const offered: C.Tribute = @enumFromInt(r + 1);
             province.tribute = @intFromEnum(offered);
             province.tribute_max = @intFromEnum(offered);
-            province.status = @intFromEnum(ds.ProvinceStatus.ally);
+            province.status = @intFromEnum(C.ProvinceStatus.ally);
             E.dsW16(ds.ALLIES, E.dsU16(ds.ALLIES) +% 1);
             province.years = 0;
             const mp = @as(u32, province.manpower) + province.native_cavalry + province.native_infantry; // their army joins
@@ -550,7 +551,7 @@ pub fn provinceEnter(i: i32, q: i32) bool {
             province.manpower = @truncate(@min(mp, pop));
             data_import.write_province(q, province);
             leaderSays(&t, TALK_ALLIANCE);
-            if (q != ds.AEGYPTUS) {
+            if (q != C.AEGYPTUS) {
                 blank(1);
                 prompt();
                 result = true;
@@ -559,7 +560,7 @@ pub fn provinceEnter(i: i32, q: i32) bool {
             cleopatraIntro();
             st = TALK_CLEO_STORY;
         }
-        if (q == ds.AEGYPTUS and st >= TALK_CLEO_END and st != TALK_CLEO_GO_ON) { // the end of Cleopatra's audience
+        if (q == C.AEGYPTUS and st >= TALK_CLEO_END and st != TALK_CLEO_GO_ON) { // the end of Cleopatra's audience
             if (st <= TALK_CLEO_DISMISSED_END) {
                 leaderSays(&t, st);
                 blank(1);

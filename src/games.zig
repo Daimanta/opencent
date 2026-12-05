@@ -3,6 +3,7 @@
 
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const C = @import("constants.zig");
 const text_import = @import("text.zig");
 const sttx = @import("translations/static.zig");
 
@@ -37,8 +38,8 @@ pub fn romeGames() bool {
                 E.menuDim(M_GAMES);
                 if (E.yesNo(text_import.get_fixed_string(sttx.STR_YOU_NEED_AN_AMPHITHEATRE))) {
                     E.dsW16(ds.TALENTS, E.dsU16(ds.TALENTS) - AMPHITHEATRE_COST);
-                    E.dsW16(M_GAMES + ds.MENU_MODE, ds.MENU_MARKERS_ON);
-                    E.dsW16(ds.AMPHITHEATRE, ds.FLAG_ON);
+                    E.dsW16(M_GAMES + ds.MENU_MODE, C.MENU_MARKERS_ON);
+                    E.dsW16(ds.AMPHITHEATRE, C.FLAG_ON);
                     E.gladiatorShow();
                     held = true;
                 } else {

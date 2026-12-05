@@ -3,6 +3,7 @@
 const std = @import("std");
 const sys = @import("sys.zig");
 const ds = @import("ds.zig");
+const C = @import("constants.zig");
 const T = @import("types.zig");
 const globals = @import("globals.zig");
 
@@ -177,10 +178,10 @@ pub fn write_enemy(e: i32, enemy: ds.enemy_struct) void {
 }
 
 /// The difficulty level chosen for one of the games.
-pub fn difficulty(g: ds.Game) u8 {
+pub fn difficulty(g: C.Game) u8 {
     return dsU8(ds.DIFFICULTY + @as(u32, @intFromEnum(g)));
 }
-pub fn setDifficulty(g: ds.Game, level: u8) void {
+pub fn setDifficulty(g: C.Game, level: u8) void {
     dsW8(ds.DIFFICULTY + @as(u32, @intFromEnum(g)), level);
 }
 

@@ -4,6 +4,7 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const C = @import("constants.zig");
 const sys = @import("sys.zig");
 const text_import = @import("text.zig");
 const data_import = @import("data.zig");
@@ -121,8 +122,8 @@ fn provName(p: i32) []const u8 {
 /// Morale level of a province: 0 Rebellious, 1 Angry, 2 Restless, 3 Content.
 pub fn provMorale(p: i32) i32 { // root 0x6C4A
     const province = data_import.get_province(p);
-    const v = @divTrunc(@as(i32, province.morale_base) + province.loyalty - province.unrest, ds.LEVEL_STEP);
-    return std.math.clamp(v, 0, ds.MORALE_CONTENT);
+    const v = @divTrunc(@as(i32, province.morale_base) + province.loyalty - province.unrest, C.LEVEL_STEP);
+    return std.math.clamp(v, 0, C.MORALE_CONTENT);
 }
 
 /// Draws a number right-aligned so it ends at x.
@@ -155,7 +156,7 @@ pub fn provinceList() void { // root 0x69F0
     const h: i32 = E.dsU8(ds.FONT_HEIGHT);
     const lh = E.fontLineHeight();
     var p: i32 = 0;
-    while (p < ds.N_PROVINCES) : (p += 1) {
+    while (p < C.N_PROVINCES) : (p += 1) {
         if (roman(p)) n += 1;
     }
     if (n == 0) return;
@@ -165,7 +166,7 @@ pub fn provinceList() void { // root 0x69F0
     const top = LIST_CY - @divTrunc(height, 2);
     const bottom = top + height;
     E.gfxSaveRect(LIST_X0, top, LIST_X1, bottom);
-    E.gfxBevelBox(ds.PANEL_COLOR, LIST_X0, top, LIST_X1, bottom);
+    E.gfxBevelBox(C.PANEL_COLOR, LIST_X0, top, LIST_X1, bottom);
     G.g_text_color = E.COL_WHITE;
     E.textDrawCentered(text_import.get_fixed_string(sttx.STR_PROVINCE_LIST), E.SCR_W / 2, top + 6);
     E.textDrawCentered(text_import.get_fixed_string(E.dsU16(ds.CONTINUE_PROMPT)), E.SCR_W / 2, bottom - (lh + 2));
@@ -177,7 +178,7 @@ pub fn provinceList() void { // root 0x69F0
     var y = y0;
     var drawn: i32 = 0;
     var i: u32 = 0;
-    while (i < ds.N_PROVINCES) : (i += 1) {
+    while (i < C.N_PROVINCES) : (i += 1) {
         const q: i32 = E.dsU8(ds.PROVINCE_ORDER + i);
         if (!roman(q)) continue;
         listRow(q, y);
@@ -187,11 +188,11 @@ pub fn provinceList() void { // root 0x69F0
     }
     E.uiWaitClick();
     if (more) {
-        G.g_color = ds.PANEL_COLOR;
+        G.g_color = C.PANEL_COLOR;
         E.gfxFillRect(COLUMN_NAME, y0, LIST_X1 - 6, bottom - (lh + 2));
         y = y0;
         i += 1;
-        while (i < ds.N_PROVINCES) : (i += 1) {
+        while (i < C.N_PROVINCES) : (i += 1) {
             const q: i32 = E.dsU8(ds.PROVINCE_ORDER + i);
             if (!roman(q)) continue;
             listRow(q, y);
@@ -218,7 +219,7 @@ pub fn provinceScene(p: i32) void { // root 0x70DE (+0x71DF)
     var a: E.Archive = undefined;
     if (!E.arcOpen(&a, "MNEGO")) return; // archive #7
     E.gfxTargetBg();
-    if (p == ds.ITALIA) {
+    if (p == C.ITALIA) {
         drawCbm(&a, "rome.cbm", 0, 0);
     } else {
         const r = rng(100);
@@ -243,7 +244,7 @@ pub fn provinceScene(p: i32) void { // root 0x70DE (+0x71DF)
     E.gfxHline(1, E.SCENE_H - 2, E.SCR_W - 1);
     G.g_color = E.COL_GREY;
     E.gfxHline(2, E.SCENE_H - 1, E.SCR_W - 1);
-    G.g_color = ds.SCREEN_FILL;
+    G.g_color = C.SCREEN_FILL;
     E.gfxPutPixel(0, E.SCENE_H - 2);
     E.gfxPutPixel(0, E.SCENE_H - 1);
     E.gfxPutPixel(1, E.SCENE_H - 1);
@@ -265,8 +266,8 @@ fn rankPanel() void { // root 0x3510
 fn levelName() []const u8 {
     var lvl = tableStr(ds.DIFFICULTY_NAMES, E.dsU8(ds.DIFFICULTY));
     var i: u32 = 1;
-    while (i < ds.N_DIFF) : (i += 1) {
-        if (E.dsU8(ds.DIFFICULTY + i) != E.dsU8(ds.DIFFICULTY)) lvl = tableStr(ds.DIFFICULTY_NAMES, ds.DIFF_MIXED);
+    while (i < C.N_DIFF) : (i += 1) {
+        if (E.dsU8(ds.DIFFICULTY + i) != E.dsU8(ds.DIFFICULTY)) lvl = tableStr(ds.DIFFICULTY_NAMES, C.DIFF_MIXED);
     }
     return lvl;
 }
@@ -284,7 +285,7 @@ fn provInfo(p: i32) void { // root 0x6F30
     _ = i.append(text_import.get_fixed_string(sttx.STR_STATUS)).append(tableStr(ds.STATUS_NAMES, province.status))
       .append(text_import.get_fixed_string(sttx.STR_TRIBUTE)).d(province.last_tax)
       .append(text_import.get_fixed_string(sttx.STR_MANPOWER)).d(province.manpower)
-      .append(text_import.get_fixed_string(sttx.STR_COURAGE)).append(tableStr(ds.COURAGE_NAMES, province.courage / ds.LEVEL_STEP));
+      .append(text_import.get_fixed_string(sttx.STR_COURAGE)).append(tableStr(ds.COURAGE_NAMES, province.courage / C.LEVEL_STEP));
 
     E.textDraw(i.z(), INFO_X, INFO_Y);
     E.gfxDrawPic(E.uiSprite2(m), FACE_X, FACE_Y);
@@ -301,7 +302,7 @@ pub fn provinceInfoRefresh(p: i32) void {
 /// Draws a whole province screen: scene, title and panels.
 fn drawScreen(p: i32, title: []const u8) void {
     provinceScene(p); // leaves target = offscreen
-    G.g_color = ds.SCREEN_FILL;
+    G.g_color = C.SCREEN_FILL;
     E.gfxFillRect(0, E.SCENE_H, E.SCR_W - 1, E.SCR_H - 1);
     G.g_text_color = E.COL_BLACK;
     E.textDrawCentered(title, E.SCR_W / 2, E.SCENE_H);
@@ -323,7 +324,7 @@ fn notPorted(what: []const u8) bool {
 /// True if a legion stands in province p.
 fn legionIn(p: i32) bool {
     var i: i32 = 0;
-    while (i < ds.N_LEGIONS) : (i += 1) {
+    while (i < C.N_LEGIONS) : (i += 1) {
         const legion = data_import.get_legion(i);
         if (legion.get_type() != .none and legion.location == p) return true;
     }
@@ -368,14 +369,14 @@ fn plunder(p: i32, menu: u32) void {
         rankPanel();
         provInfo(p);
     }
-    E.dsW16(menu + ds.MENU_MODE, ds.MENU_MARKERS_ON); // 0x560E
+    E.dsW16(menu + ds.MENU_MODE, C.MENU_MARKERS_ON); // 0x560E
 }
 
 // ---- tribute (root 0x7D0C) and Rome's tribute policy for all provinces (root 0x7D6E) ----
 
 /// Shows a tribute menu (the items are the levels) with the current level highlighted;
 /// returns the choice, null for Esc.
-fn tributeChoice(menu: u32, cur: ds.Tribute) ?ds.Tribute {
+fn tributeChoice(menu: u32, cur: C.Tribute) ?C.Tribute {
     E.uiWaitRelease();
     E.menuDraw(menu, .panel);
     E.menuHilite(menu, @intFromEnum(cur), 1); // current level in white
@@ -398,7 +399,7 @@ fn tributePolicy() void {
     const t = tributeChoice(M_TRIBUTE_POLICY, @enumFromInt(E.dsU8(ds.TRIBUTE_POLICY))) orelse return;
     E.dsW8(ds.TRIBUTE_POLICY, @intFromEnum(t));
     var p: i32 = 0;
-    while (p < ds.N_PROVINCES) : (p += 1) {
+    while (p < C.N_PROVINCES) : (p += 1) {
         var province = data_import.get_province(p);
         if (province.get_province_status() != .free) {
             province.set_tribute(t);
@@ -440,8 +441,8 @@ fn provincialGames(p: i32) void {
     province.unrest = @intCast(@max(unrest, 1));
     data_import.write_province(p, province);
     E.dsW16(ds.GAMES_HELD, E.dsU16(ds.GAMES_HELD) +% 1);
-    if (@as(i8, @bitCast(E.dsU8(ds.GAMES_CHANCE_GOV))) > ds.GAMES_CHANCE_MIN)
-        E.dsW8(ds.GAMES_CHANCE_GOV, ds.GAMES_CHANCE_MIN); // governors ask again later
+    if (@as(i8, @bitCast(E.dsU8(ds.GAMES_CHANCE_GOV))) > C.GAMES_CHANCE_MIN)
+        E.dsW8(ds.GAMES_CHANCE_GOV, C.GAMES_CHANCE_MIN); // governors ask again later
     if (E.dsU8(ds.GAMES_GOVERNOR) == p) { // this governor's request is met
         E.dsW16(ds.GAMES_WANTED_GOV, 0);
         E.dsW8(ds.GAMES_GOVERNOR, 0);
@@ -469,7 +470,7 @@ pub fn provinceScreen(p: i32) void {
         if (redraw) {
             if (p != 0) { // Build Fleet only on the coast (0x2A05)
                 const sea = data_import.get_neighbours(p)[0];
-                const coast = sea >= ds.FIRST_SEA and sea != ds.NONE;
+                const coast = sea >= C.FIRST_SEA and sea != C.NONE;
                 E.dsW8(items + ds.MITEM_SIZE * @intFromEnum(ProvinceItem.build_fleet) + ds.MITEM_DISABLED, if (coast) 0 else 0xFF);
             }
             E.menuDraw(M, .panel);

@@ -9,6 +9,7 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const C = @import("constants.zig");
 const text_import = @import("text.zig");
 const sttx = @import("translations/static.zig");
 const G = E.gfx_vars;
@@ -34,7 +35,7 @@ const HEADER_X = 0x73;
 const ANY_STATUS = -1; // selectLegion mode: legions that already acted may be chosen too
 const SHOW_COURAGE = -1; // legionRow mode: courage instead of the location
 
-var s_local: [ds.N_LEGIONS]u8 = @splat(0); // DS:0xA6A2: legions in the province
+var s_local: [C.N_LEGIONS]u8 = @splat(0); // DS:0xA6A2: legions in the province
 var s_total: i32 = 0; // DS:0xA6AE all legions
 var s_ready: i32 = 0; // DS:0xA6AF ready ones here
 var s_shown = false; // DS:0x1B90 list on screen
@@ -85,7 +86,7 @@ fn localLegions(p: i32) i32 { // root 0x3F42
     s_total = 0;
     s_ready = 0;
     var i: i32 = 0;
-    while (i < ds.N_LEGIONS) : (i += 1) {
+    while (i < C.N_LEGIONS) : (i += 1) {
         const legion = data_import.get_legion(i);
         if (legion.get_type() == .none) continue;
         s_total += 1;
@@ -108,8 +109,8 @@ fn legionRow(i: i32, y: i32, mode: i32) void { // root 0x3DB5: mode 0 location, 
     numRight(legion.infantry, COLUMN_INF, y);
     numRight(legion.cavalry, COLUMN_CAV, y);
     const where = if (mode != 0)
-        tableStr(ds.COURAGE_NAMES, (legion.courage / ds.LEVEL_STEP))
-    else if (legion.fleet != ds.NONE)
+        tableStr(ds.COURAGE_NAMES, (legion.courage / C.LEVEL_STEP))
+    else if (legion.fleet != C.NONE)
         tableStr(ds.FLEET_NAMES, legion.fleet)
     else
         provName(legion.location);
@@ -138,7 +139,7 @@ fn localList(p: i32, title: u32) void { // root 0x3CAE
         }
     }
     if (title != 0) {
-        G.g_color = ds.PANEL_COLOR;
+        G.g_color = C.PANEL_COLOR;
         E.gfxFillRect(E.LIST_BAR_X0 + 5, E.LIST_TEXT_Y, E.LIST_BAR_X1 - 5, 0xF);
         G.g_text_color = E.COL_WHITE;
         E.textDrawCentered(E.dsStr(title), E.SCR_W / 2, E.LIST_TEXT_Y);
@@ -156,7 +157,7 @@ pub fn listClose() void { // root 0x3F21
 fn singleBar(i: i32) void { // root 0x3EA1: one legion above the map
     const y1 = (fh() + 6) * 2 + lead();
     E.gfxSaveRect(E.LIST_BAR_X0, 0, E.LIST_BAR_X1, y1);
-    E.gfxBevelBox(ds.PANEL_COLOR, E.LIST_BAR_X0, 0, E.LIST_BAR_X1, y1);
+    E.gfxBevelBox(C.PANEL_COLOR, E.LIST_BAR_X0, 0, E.LIST_BAR_X1, y1);
     G.g_text_color = E.COL_BLACK;
     E.textDraw(text_import.get_fixed_string(sttx.STR_INFANTRY_CAVALRY_COURAGE), HEADER_X, E.LIST_TEXT_Y);
     legionRow(i, fh() + lead() + E.LIST_TEXT_Y, SHOW_COURAGE);
@@ -165,18 +166,18 @@ fn singleBar(i: i32) void { // root 0x3EA1: one legion above the map
 /// Choose one of the legions in province p (root 0x3BAD); mode 0 needs a ready legion.
 fn selectLegion(p: i32, mode: i32) i32 {
     var n = localLegions(p);
-    var r: i32 = ds.N_LEGIONS; // N_LEGIONS = none chosen yet
-    if (n == 0) return ds.NONE;
+    var r: i32 = C.N_LEGIONS; // N_LEGIONS = none chosen yet
+    if (n == 0) return C.NONE;
     n = @min(n, MAX_LOCAL_ROWS);
     E.dsW8(M_SELECT + ds.MENU_COUNT, @intCast(n));
     if (n > 1 or data_import.get_legion(s_local[0]).get_status() != .ready)
         localList(p, if (s_ready != 0) sttx.STR_SELECT_LEGION else 0);
     if (n > 1 and (s_ready != 0 or mode != 0)) {
         E.menuActivate(M_SELECT);
-        while (r == ds.N_LEGIONS and !E.intro_vars.g_quit) {
+        while (r == C.N_LEGIONS and !E.intro_vars.g_quit) {
             const k = E.menuRun(M_SELECT);
             if (k == E.MENU_CANCEL) {
-                r = ds.NONE;
+                r = C.NONE;
             } else if (data_import.get_legion(s_local[@intCast(k)]).get_status() != .ready and mode == 0) {
                 E.messageBox(text_import.get_fixed_string(sttx.STR_LEGION_HAS_ALREADY_ACTED)); // already acted
             } else r = s_local[@intCast(k)];
@@ -186,21 +187,21 @@ fn selectLegion(p: i32, mode: i32) i32 {
         r = s_local[0];
         if (data_import.get_legion(r).get_status() != .ready and mode == 0) {
             E.messageBox(E.dsStr(if (n > 1) sttx.STR_ALL_LEGIONS_HERE_HAVE_ACTED else sttx.STR_LEGION_HAS_ALREADY_ACTED));
-            r = ds.NONE;
+            r = C.NONE;
         }
     }
-    return if (E.intro_vars.g_quit) ds.NONE else r;
+    return if (E.intro_vars.g_quit) C.NONE else r;
 }
 
 // ---- Raise, Strengthen, Upgrade ----
 
 /// Raise a legion of a type in province p (manpower, talents and the rank's limit permitting).
-fn raiseLegion(t: ds.LegionType, p: i32) bool { // root 0x4390
+fn raiseLegion(t: C.LegionType, p: i32) bool { // root 0x4390
     const ut: u32 = @intFromEnum(t);
     var province = data_import.get_province(p);
     const mp: i32 = province.manpower;
     var ok = false;
-    if (mp < ds.MIN_RECRUITS) {
+    if (mp < C.MIN_RECRUITS) {
         E.messageBox(text_import.get_fixed_string(sttx.STR_THERE_ARE_NOT_ENOUGH));
         return false;
     }
@@ -217,8 +218,8 @@ fn raiseLegion(t: ds.LegionType, p: i32) bool { // root 0x4390
             } else inf = mp - cav;
         }
         var i: i32 = 0;
-        while (i < ds.N_LEGIONS and data_import.get_legion(i).get_type() != .none) i += 1;
-        if (i < ds.N_LEGIONS) {
+        while (i < C.N_LEGIONS and data_import.get_legion(i).get_type() != .none) i += 1;
+        if (i < C.N_LEGIONS) {
             var legion = data_import.get_legion(i);
             legion.set_type(t);
             legion.infantry = @truncate(@as(u32, @bitCast(inf)));
@@ -228,11 +229,11 @@ fn raiseLegion(t: ds.LegionType, p: i32) bool { // root 0x4390
             legion.set_status(.forming);
             legion.met_elephants = 0;
             legion.home = @intCast(p);
-            legion.fleet = ds.NONE;
+            legion.fleet = C.NONE;
             const name = tableStr(ds.LEGION_NAMES, @intCast(p));
             legion.set_name(name);
             const no = province.legion_no +% 1; // next legion number
-            province.legion_no = if (no > ds.LEGION_NO_MAX) 1 else no;
+            province.legion_no = if (no > C.LEGION_NO_MAX) 1 else no;
             legion.number = province.legion_no;
             data_import.write_legion(i, legion);
             province.manpower = province.manpower -% @as(u16, @truncate(@as(u32, @bitCast(inf + cav))));
@@ -299,9 +300,9 @@ fn upgrade(i: i32, p: i32) void { // root 0x3F95
     const rank = E.dsU8(ds.RANK);
     if (t == .army) {
         E.messageBox(text_import.get_fixed_string(sttx.STR_CONSULAR_ARMIES_MAY_NOT_BE));
-    } else if (t == .infantry and rank < ds.RANK_TRIBUNE) {
+    } else if (t == .infantry and rank < C.RANK_TRIBUNE) {
         E.messageBox(text_import.get_fixed_string(sttx.STR_YOU_CANNOT_COMMAND_A_CAVALRY));
-    } else if (t == .cavalry and rank < ds.RANK_CONSUL) {
+    } else if (t == .cavalry and rank < C.RANK_CONSUL) {
         E.messageBox(text_import.get_fixed_string(sttx.STR_YOU_CANNOT_COMMAND_A_CONSULAR));
     } else if (t == .infantry or t == .cavalry) {
         const ut: u32 = @intFromEnum(t);
@@ -331,7 +332,7 @@ pub fn legionListAll() void {
     const bottom = height + top;
     var y = lead() + top + E.LIST_TEXT_Y;
     E.gfxSaveRect(E.LIST_BAR_X0, top, E.LIST_BAR_X1, bottom);
-    E.gfxBevelBox(ds.PANEL_COLOR, E.LIST_BAR_X0, top, E.LIST_BAR_X1, bottom);
+    E.gfxBevelBox(C.PANEL_COLOR, E.LIST_BAR_X0, top, E.LIST_BAR_X1, bottom);
     var b: E.Text(96) = .{};
     _ = b.append(text_import.get_fixed_string(sttx.STR_COMPLETE_LEGION_LIST)).append(E.dsStr(E.dsU16(ds.CONTINUE_PROMPT)));
     G.g_text_color = E.COL_WHITE;
@@ -340,7 +341,7 @@ pub fn legionListAll() void {
     E.textDraw(text_import.get_fixed_string(sttx.STR_INFANTRY_CAVALRY_LOCATION), HEADER_X, (h + 3) * 2 + top);
     y += 2 * h;
     var i: i32 = 0;
-    while (i < ds.N_LEGIONS) : (i += 1) {
+    while (i < C.N_LEGIONS) : (i += 1) {
         if (data_import.get_legion(i).get_type() == .none) continue;
         y += h;
         legionRow(i, y, 0);
@@ -355,7 +356,7 @@ pub fn legionListAll() void {
 fn enemiesAt(i: i32, q: i32) bool { // root 0x4B5F
     var clear = true;
     var e: i32 = 0;
-    while (e < ds.N_LAND_ENEMIES) : (e += 1) {
+    while (e < C.N_LAND_ENEMIES) : (e += 1) {
         var enemy = data_import.get_enemy(e);
         if (enemy.active == 0 or enemy.location != q) continue;
         const legion = data_import.get_legion(i);
@@ -401,16 +402,16 @@ fn board(loc: i32, i: i32, f: i32) bool { // root 0x3AE2
 fn moveLegion(i: i32) void { // root 0x3828
     var legion = data_import.get_legion(i);
     const loc: i32 = legion.location;
-    var nb: [ds.N_NEIGHBOURS]i32 = undefined;
-    var fleet: [ds.N_NEIGHBOURS]i32 = undefined;
+    var nb: [C.N_NEIGHBOURS]i32 = undefined;
+    var fleet: [C.N_NEIGHBOURS]i32 = undefined;
     const neighbours = data_import.get_neighbours(loc);
-    for (0..ds.N_NEIGHBOURS) |k| {
-        fleet[k] = ds.NONE;
+    for (0..C.N_NEIGHBOURS) |k| {
+        fleet[k] = C.NONE;
         nb[k] = neighbours[k];
-        if (nb[k] < ds.FIRST_SEA) E.gfxDrawPic(E.uiSprite(SPR_TARGET), E.dsS16(ds.LOC_X(nb[k])), E.dsS16(ds.LOC_Y(nb[k])));
-        if (loc >= ds.FIRST_SEA) continue;
+        if (nb[k] < C.FIRST_SEA) E.gfxDrawPic(E.uiSprite(SPR_TARGET), E.dsS16(ds.LOC_X(nb[k])), E.dsS16(ds.LOC_Y(nb[k])));
+        if (loc >= C.FIRST_SEA) continue;
         var f: i32 = 0;
-        while (f < ds.N_ROMAN_FLEETS) : (f += 1) { // an empty Roman fleet on a neighbouring sea
+        while (f < C.N_ROMAN_FLEETS) : (f += 1) { // an empty Roman fleet on a neighbouring sea
             const rfleet = data_import.get_fleet(f);
             if (rfleet.sea != nb[k] or rfleet.get_status() == .none or rfleet.has_legion()) continue;
             fleet[k] = f;
@@ -430,9 +431,9 @@ fn moveLegion(i: i32) void { // root 0x3828
         E.uiMousePos(&mx, &my);
         const q = E.provinceAt(mx, my);
         if (q == loc) done = true;
-        for (0..ds.N_NEIGHBOURS) |k| {
+        for (0..C.N_NEIGHBOURS) |k| {
             if (nb[k] != q) continue;
-            if (fleet[k] != ds.NONE and board(loc, i, fleet[k])) {
+            if (fleet[k] != C.NONE and board(loc, i, fleet[k])) {
                 var lfleet = data_import.get_fleet(fleet[k]);
                 lfleet.legion = @intCast(i);
                 data_import.write_fleet(fleet[k], lfleet);
@@ -443,7 +444,7 @@ fn moveLegion(i: i32) void { // root 0x3828
                 data_import.write_legion(i, legion);
                 done = true;
             }
-            if (q >= ds.FIRST_SEA) continue;
+            if (q >= C.FIRST_SEA) continue;
             legion.set_status(.moved);
             data_import.write_legion(i, legion);
             E.musicStop();
@@ -451,12 +452,12 @@ fn moveLegion(i: i32) void { // root 0x3828
                 var ok = true;
                 if (data_import.get_province(q).get_province_status() == .free) {
                     ok = E.provinceEnter(i, q);
-                    if (ok) E.prestige(if (q > 5) 5 else if (q == ds.AEGYPTUS) 30 else 15);
+                    if (ok) E.prestige(if (q > 5) 5 else if (q == C.AEGYPTUS) 30 else 15);
                 }
                 if (ok) {
                     legion = data_import.get_legion(i); // the battles changed it
                     legion.location = @intCast(q);
-                    if (loc >= ds.FIRST_SEA) { // disembark
+                    if (loc >= C.FIRST_SEA) { // disembark
                         var local_fleet = data_import.get_fleet(legion.fleet);
                         local_fleet.remove_legion();
                         data_import.write_fleet(legion.fleet, local_fleet);
@@ -475,7 +476,7 @@ fn moveLegion(i: i32) void { // root 0x3828
 pub fn legionSelectMove(p: i32) void { // main loop 0x08F5, right button
     const i = selectLegion(p, 0);
     listClose();
-    if (i >= ds.N_LEGIONS) return;
+    if (i >= C.N_LEGIONS) return;
     singleBar(i);
     moveLegion(i);
 }
@@ -493,20 +494,20 @@ fn menuAndList(p: i32) void { // root 0x470E
 fn raiseMenu(p: i32) void {
     E.uiWaitRelease();
     _ = localLegions(p);
-    if (s_total == ds.N_LEGIONS) return E.messageBox(text_import.get_fixed_string(sttx.STR_ALL_LEGIONS_HAVE_BEEN_RAISED));
+    if (s_total == C.N_LEGIONS) return E.messageBox(text_import.get_fixed_string(sttx.STR_ALL_LEGIONS_HAVE_BEEN_RAISED));
     if (E.dsU8(ds.LEGION_LIMIT + @as(u32, E.dsU8(ds.RANK))) <= s_total)
         return E.messageBox(text_import.get_fixed_string(sttx.STR_NO_MORE_LEGIONS_AT_RANK));
     E.menuDraw(M_TYPE, .panel);
     var done = false;
     while (!done and !E.intro_vars.g_quit) {
         const k = E.menuRun(M_TYPE); // the items are the legion types, then None
-        const t: ds.LegionType = if (k >= 0 and k <= @intFromEnum(ds.LegionType.army)) @enumFromInt(k) else .none;
+        const t: C.LegionType = if (k >= 0 and k <= @intFromEnum(C.LegionType.army)) @enumFromInt(k) else .none;
         const rank = E.dsU8(ds.RANK);
         switch (t) {
-            .cavalry => if (rank < ds.RANK_TRIBUNE) E.messageBox(text_import.get_fixed_string(sttx.STR_YOU_CANNOT_COMMAND_A_CAVALRY)) else {
+            .cavalry => if (rank < C.RANK_TRIBUNE) E.messageBox(text_import.get_fixed_string(sttx.STR_YOU_CANNOT_COMMAND_A_CAVALRY)) else {
                 done = raiseLegion(t, p);
             },
-            .army => if (rank < ds.RANK_CONSUL) E.messageBox(text_import.get_fixed_string(sttx.STR_YOU_CANNOT_COMMAND_A_CONSULAR)) else {
+            .army => if (rank < C.RANK_CONSUL) E.messageBox(text_import.get_fixed_string(sttx.STR_YOU_CANNOT_COMMAND_A_CONSULAR)) else {
                 done = raiseLegion(t, p);
             },
             .infantry => done = raiseLegion(t, p),
@@ -529,7 +530,7 @@ pub fn legionsMenu(p: i32) i32 {
             .strengthen => {
                 E.menuDim(M_LEGION);
                 const i = selectLegion(p, 0);
-                if (i < ds.N_LEGIONS) {
+                if (i < C.N_LEGIONS) {
                     strengthen(i, p);
                     listClose();
                 }
@@ -540,7 +541,7 @@ pub fn legionsMenu(p: i32) i32 {
                 E.menuDim(M_LEGION);
                 const i = selectLegion(p, 0);
                 E.menuActivate(M_LEGION);
-                if (i < ds.N_LEGIONS) {
+                if (i < C.N_LEGIONS) {
                     listClose();
                     E.mapDrawAt(p);
                     singleBar(i);
@@ -552,7 +553,7 @@ pub fn legionsMenu(p: i32) i32 {
             .upgrade => {
                 E.menuDim(M_LEGION);
                 const i = selectLegion(p, ANY_STATUS);
-                if (i < ds.N_LEGIONS) {
+                if (i < C.N_LEGIONS) {
                     upgrade(i, p);
                     listClose();
                 }

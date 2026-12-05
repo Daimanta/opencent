@@ -9,6 +9,7 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const C = @import("constants.zig");
 const sys = @import("sys.zig");
 const text_import = @import("text.zig");
 const sttx = @import("translations/static.zig");
@@ -57,7 +58,7 @@ pub fn uiInit() bool {
 
 /// Draws the decorated panel (fill plus the four border sprites) at (x, y).
 pub fn panel(x: i32, y: i32) void { // root 0x30E4
-    G.g_color = ds.PANEL_COLOR;
+    G.g_color = C.PANEL_COLOR;
     E.gfxFillRect(x + 4, y + 3, x + E.PANEL_W - 4, y + E.PANEL_H - 3); // inside the border sprites
     var i: i32 = 0;
     while (i < 4 and i < s_menu.count()) : (i += 1) E.gfxDrawPic(&s_menu.frames[@intCast(i)], x, y);
@@ -248,7 +249,7 @@ const Menu = struct {
 
 /// Draws the menu title centred over the menu.
 fn drawTitle(mn: Menu) void {
-    E.textDrawCentered(mn.title(), @divTrunc(mn.x0() + mn.x1(), 2), mn.y0() + ds.MENU_TITLE_DY);
+    E.textDrawCentered(mn.title(), @divTrunc(mn.x0() + mn.x1(), 2), mn.y0() + C.MENU_TITLE_DY);
 }
 
 /// Draws the grey button markers in front of the menu items (or one bracket for a group).
@@ -287,19 +288,19 @@ pub fn menuDraw(m: u32, style: E.MenuStyle) void { // root 0x5638
     switch (style) {
         .plain => {},
         .panel => panel(mn.x0(), mn.y0()),
-        .bevel => E.gfxBevelBox(ds.PANEL_COLOR, mn.x0(), mn.y0(), mn.x1(), mn.y1()),
+        .bevel => E.gfxBevelBox(C.PANEL_COLOR, mn.x0(), mn.y0(), mn.x1(), mn.y1()),
     }
     var i: i32 = 0;
     while (i < mn.n()) : (i += 1) {
         E.setTextColor(mn.icolor(i));
-        E.textDraw(mn.itext(i), mn.ix0(i) + mn.x0() + ds.MITEM_TEXT_DX, mn.iy0(i) + mn.y0());
+        E.textDraw(mn.itext(i), mn.ix0(i) + mn.x0() + C.MITEM_TEXT_DX, mn.iy0(i) + mn.y0());
     }
     if (mn.mode() != 0) menuMarkers(m);
 }
 
 /// Turns on the menu's markers, showing it can be used.
 pub fn menuActivate(m: u32) void { // root 0x560E
-    E.dsW16(m + ds.MENU_MODE, ds.MENU_MARKERS_ON);
+    E.dsW16(m + ds.MENU_MODE, C.MENU_MARKERS_ON);
     menuMarkers(m);
 }
 
@@ -307,7 +308,7 @@ pub fn menuActivate(m: u32) void { // root 0x560E
 pub fn menuDim(m: u32) void { // root 0x5623 -> 0x581B
     const mn = Menu{ .m = m };
     E.dsW16(m + ds.MENU_MODE, 0);
-    G.g_color = ds.PANEL_COLOR;
+    G.g_color = C.PANEL_COLOR;
     if (mn.group() and mn.n() != 0) {
         const x = mn.ix0(0) + mn.x0();
         const y = mn.iy0(0) + mn.y0();
@@ -323,7 +324,7 @@ pub fn menuHilite(m: u32, idx: i32, on: i32) void { // root 0x587F
     if (idx == E.MENU_CANCEL or idx < 0 or idx >= mn.n()) return;
     E.setTextColor(mn.icolor(idx));
     if (on != 0) G.g_text_color = E.COL_WHITE;
-    E.textDraw(mn.itext(idx), mn.ix0(idx) + mn.x0() + ds.MITEM_TEXT_DX, mn.iy0(idx) + mn.y0());
+    E.textDraw(mn.itext(idx), mn.ix0(idx) + mn.x0() + C.MITEM_TEXT_DX, mn.iy0(idx) + mn.y0());
 }
 
 /// True if (x, y) lies in the inclusive rectangle.
@@ -390,7 +391,7 @@ pub fn messageBox(s: []const u8) void {
     const x1: i32 = @as(i16, r.x1 +% E.BOX_MARGIN);
     const y1: i32 = @as(i16, r.y1 +% E.BOX_MARGIN);
     E.gfxSaveRect(x0, y0, x1, y1);
-    E.gfxBevelBox(ds.PANEL_COLOR, x0, y0, x1, y1);
+    E.gfxBevelBox(C.PANEL_COLOR, x0, y0, x1, y1);
     G.g_text_color = E.COL_BLACK;
     E.textDrawCentered(str, @divTrunc(x0 + x1, 2), y0 + E.BOX_MARGIN);
     G.g_text_color = E.COL_WHITE;
@@ -537,11 +538,11 @@ fn saveGame() void { // root 0x7651
     const old = std.mem.sliceTo(E.dsStr(slotName(slot)), 0);
     const keep = @min(old.len, SAVE_NAME_LEN - 1);
     @memcpy(name[0..keep], old[0..keep]);
-    G.g_text_color = ds.ERASE_COLOR;
+    G.g_text_color = C.ERASE_COLOR;
     E.textDrawCentered(text_import.get_fixed_string(sttx.STR_SELECT_A_SAVE_POSITION), E.SCR_W / 2, SLOT_TITLE_Y);
     G.g_text_color = E.COL_WHITE;
     E.textDrawCentered(text_import.get_fixed_string(sttx.STR_ENTER_A_GAME_DESCRIPTION), E.SCR_W / 2, SLOT_TITLE_Y);
-    G.g_color = ds.PANEL_COLOR;
+    G.g_color = C.PANEL_COLOR;
     G.g_text_color = E.COL_BLACK;
     if (!editLine(name[0 .. SAVE_NAME_LEN + 1], SLOT_X, SLOT_Y + SLOT_DY * slot, SAVE_NAME_LEN, SLOT_MAX_X)) return;
     if (name[0] == 0) {
@@ -598,20 +599,20 @@ fn fineTuning() void {
     while (true) {
         menuDraw(M_FINE_TUNING, .bevel);
         G.g_text_color = E.COL_WHITE; // 0x1A5C: current levels
-        for (std.enums.values(ds.Game), 0..) |g, i| {
+        for (std.enums.values(C.Game), 0..) |g, i| {
             const lvl: u32 = E.difficulty(g);
             E.textDraw(E.dsStr(E.dsU16(ds.DIFFICULTY_NAMES + 2 * lvl)), LEVELS_X, LEVELS_Y + LEVELS_DY * @as(i32, @intCast(i)));
         }
         const gm = menuRun(M_FINE_TUNING); // the games, then Exit
-        if (gm >= ds.N_DIFF or E.intro_vars.g_quit) return; // Exit / Esc
-        const g: ds.Game = @enumFromInt(gm);
+        if (gm >= C.N_DIFF or E.intro_vars.g_quit) return; // Exit / Esc
+        const g: C.Game = @enumFromInt(gm);
         const t = E.dsMut(LEVEL_TITLE)[0..LEVEL_TITLE_SIZE];
         const game_name = E.dsStr(E.dsU16((Menu{ .m = M_FINE_TUNING }).item(gm)));
         _ = E.join(t, &.{ game_name, text_import.get_fixed_string(sttx.STR_DIFFICULTY_MENU) });
         menuDraw(M_LEVEL, .bevel);
         menuHilite(M_LEVEL, E.difficulty(g), 1);
         const l = menuRun(M_LEVEL);
-        if (l < ds.N_DIFF) E.setDifficulty(g, @intCast(l));
+        if (l < C.N_DIFF) E.setDifficulty(g, @intCast(l));
     }
 }
 
@@ -621,17 +622,17 @@ fn difficulty() void {
         menuDraw(M_DIFFICULTY, .bevel);
         var cur: i32 = E.dsU8(ds.DIFFICULTY);
         var i: u32 = 1;
-        while (i < ds.N_DIFF) : (i += 1) {
-            if (E.dsU8(ds.DIFFICULTY + i) != E.dsU8(ds.DIFFICULTY)) cur = ds.DIFF_MIXED;
+        while (i < C.N_DIFF) : (i += 1) {
+            if (E.dsU8(ds.DIFFICULTY + i) != E.dsU8(ds.DIFFICULTY)) cur = C.DIFF_MIXED;
         }
         menuHilite(M_DIFFICULTY, cur, 1);
         const r = menuRun(M_DIFFICULTY);
-        if (r < ds.N_DIFF) {
+        if (r < C.N_DIFF) {
             i = 0;
-            while (i < ds.N_DIFF) : (i += 1) E.dsW8(ds.DIFFICULTY + i, @intCast(r));
+            while (i < C.N_DIFF) : (i += 1) E.dsW8(ds.DIFFICULTY + i, @intCast(r));
             return;
         }
-        if (r != ds.DIFF_MIXED) return; // Fine Tuning
+        if (r != C.DIFF_MIXED) return; // Fine Tuning
         fineTuning();
     }
 }

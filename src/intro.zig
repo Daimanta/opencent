@@ -4,6 +4,7 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const C = @import("constants.zig");
 const sys = @import("sys.zig");
 const G = E.gfx_vars;
 
@@ -106,7 +107,7 @@ fn creditsPage(entry: u32, ticks: i32) i32 {
     E.textDrawCentered(role, E.SCR_CX, ROLE_Y);
     G.g_text_color = E.COL_BLACK;
     E.textDrawCentered(names, E.SCR_CX, r.y0);
-    G.g_color = ds.PANEL_COLOR;
+    G.g_color = C.PANEL_COLOR;
     timerMark(1);
     while (timerElapsed(1) < ticks) {
         if (checkKeyCycle() != 0) {

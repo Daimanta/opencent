@@ -6,6 +6,7 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const C = @import("constants.zig");
 const sys = @import("sys.zig");
 const text_import = @import("text.zig");
 const sttx = @import("translations/static.zig");
@@ -380,7 +381,7 @@ fn setType(i: i32, t: u32) void { // 0xBBDD
     W16(r1 + N_FR, U8(CHARIOT_FRAMES + t));
     W16(r2 + N_FR, U8(CRASH_FRAMES + t));
     W16(r2 + N_OFF, U16(CRASH_OFFSETS + 2 * t));
-    W16(r1 + N_VIS, ds.FLAG_ON);
+    W16(r1 + N_VIS, C.FLAG_ON);
     W16(r2 + N_VIS, 0);
 }
 
@@ -400,7 +401,7 @@ fn pose(i: i32, p: Command) void { // 0xBA58: driver pose child of R1
     while (k < @intFromEnum(p)) : (k += 1) {
         if (nx(cn) != 0) cn = nx(cn);
     }
-    W16(cn + N_VIS, ds.FLAG_ON);
+    W16(cn + N_VIS, C.FLAG_ON);
 }
 
 // ---- neighbours and collisions ----
@@ -455,7 +456,7 @@ fn hurtChariot(i: i32, n: i32) void { // 0xD56E
     if (S8(CH(i, CF_STRENGTH)) > n) {
         W8(CH(i, CF_STRENGTH), U8(CH(i, CF_STRENGTH)) - n);
     } else W8(CH(i, CF_STRENGTH), 0);
-    if (i == PLAYER) W16(HUD_CHARIOT, ds.FLAG_ON);
+    if (i == PLAYER) W16(HUD_CHARIOT, C.FLAG_ON);
     if (S8(CH(i, CF_STRENGTH)) <= 0 and lastCmdOf(i) != .crash) setCmd(i, .crash);
 }
 
@@ -464,7 +465,7 @@ fn hurtHorses(i: i32, n: i32) void { // 0xD5C0
     if (S8(CH(i, CF_HORSES)) > n) {
         W8(CH(i, CF_HORSES), U8(CH(i, CF_HORSES)) - n);
     } else W8(CH(i, CF_HORSES), 0);
-    if (i == PLAYER) W16(HUD_HORSES, ds.FLAG_ON);
+    if (i == PLAYER) W16(HUD_HORSES, C.FLAG_ON);
     W8(CH(i, CF_SPEED), @min(U8(CH(i, CF_MAX_SPEED)), U8(CH(i, CF_SPEED))));
 }
 
@@ -504,14 +505,14 @@ fn lean(i: i32, slot: u32) void { // 0xB8EC
     if (U8(CH(j, CF_SPEED)) < MIN_SPEED) W8(CH(j, CF_SPEED), MIN_SPEED);
     W16(WHIPT(j), U16(FRAME));
     hurtHorses(j, 1);
-    if (old != U8(CH(j, CF_SPEED)) and v == 3) W16(HUD_SPEED, ds.FLAG_ON);
+    if (old != U8(CH(j, CF_SPEED)) and v == 3) W16(HUD_SPEED, C.FLAG_ON);
 }
 
 /// Speeds up by d unless something is ahead; true if done.
 fn faster(i: i32, d: i32) bool { // 0xB802
     if (U8(NB(4)) != 0) return false;
     W8(CH(i, CF_SPEED), @max(U8(CH(i, CF_SPEED)) + d, MIN_SPEED));
-    if (i == PLAYER) W16(HUD_SPEED, ds.FLAG_ON);
+    if (i == PLAYER) W16(HUD_SPEED, C.FLAG_ON);
     return true;
 }
 
@@ -519,7 +520,7 @@ fn faster(i: i32, d: i32) bool { // 0xB802
 fn slower(i: i32) bool { // 0xB840
     if (U8(NB(5)) != 0) return false;
     W8(CH(i, CF_SPEED), @max(U8(CH(i, CF_SPEED)) - 5, MIN_SPEED));
-    if (i == PLAYER) W16(HUD_SPEED, ds.FLAG_ON);
+    if (i == PLAYER) W16(HUD_SPEED, C.FLAG_ON);
     return true;
 }
 
@@ -564,7 +565,7 @@ fn placeOnScreen(i: i32) bool { // 0xBAF5: y from the distance to the player
 fn wrecked(i: i32) void { // 0xB6FB
     const r2 = nx(nx(obj(i)));
     W16(r2 + N_VIS, 0);
-    W16(nx(r2) + N_VIS, ds.FLAG_ON);
+    W16(nx(r2) + N_VIS, C.FLAG_ON);
     if (U16(CRASH_SEEN) == 0) {
         setCmd(i, .out);
         setLastCmd(i, .out);
@@ -617,7 +618,7 @@ fn command(i: i32, oldy: i32) void { // 0xB490
     if (ready) {
         if (U8(CH(i, CF_MAX_SPEED)) < U8(CH(i, CF_SPEED))) {
             W8(CH(i, CF_SPEED), U8(CH(i, CF_MAX_SPEED)));
-            if (i == PLAYER) W16(HUD_SPEED, ds.FLAG_ON);
+            if (i == PLAYER) W16(HUD_SPEED, C.FLAG_ON);
         }
         cmd = cmdOf(i);
         switch (cmd) {
@@ -632,7 +633,7 @@ fn command(i: i32, oldy: i32) void { // 0xB490
             } else setCmd(i, .whip),
             .crash => {
                 W16(r1 + N_VIS, 0);
-                W16(r2 + N_VIS, ds.FLAG_ON);
+                W16(r2 + N_VIS, C.FLAG_ON);
             },
             else => {},
         }
@@ -640,7 +641,7 @@ fn command(i: i32, oldy: i32) void { // 0xB490
             if (U8(CH(i, CF_HORSES)) != 0) {
                 _ = faster(i, E.rng(10) + 10);
                 W8(CH(i, CF_HORSES), U8(CH(i, CF_HORSES)) - 1);
-                if (i == PLAYER) W16(HUD_HORSES, ds.FLAG_ON);
+                if (i == PLAYER) W16(HUD_HORSES, C.FLAG_ON);
             } else _ = faster(i, E.rng(10));
             pose(i, .whip);
             W16(WHIPT(i), U16(FRAME));
@@ -651,7 +652,7 @@ fn command(i: i32, oldy: i32) void { // 0xB490
             setCmd(i, .wrecked);
         } else if (lastCmdOf(i) == .wrecked) {
             W16(r2 + N_VIS, 0);
-            W16(nx(r2) + N_VIS, ds.FLAG_ON);
+            W16(nx(r2) + N_VIS, C.FLAG_ON);
             setCmd(i, .wrecked);
         }
     }
@@ -687,7 +688,7 @@ fn moveAndDraw() void { // 0xB1C0
             W16(POS(i), U16(POS(i)) - TRACK_LEN);
             W8(CH(i, CF_LAPS), U8(CH(i, CF_LAPS)) + 1);
             if (S8(CH(i, CF_LAPS)) > S8(LEADLAP)) {
-                W16(HUD_LAPS, ds.FLAG_ON);
+                W16(HUD_LAPS, C.FLAG_ON);
                 W8(LEADLAP, U8(LEADLAP) + 1);
                 if (S8(LEADLAP) == 2) { // last lap: a white mark at the line
                     E.gfxSetClip(0, 0, E.SCR_W - 1, E.SCR_H - 1);
@@ -730,9 +731,9 @@ fn moveAndDraw() void { // 0xB1C0
     }
     const last = lastCmdOf(PLAYER);
     if (!active(PLAYER) or last == .out) {
-        W16(OVER, ds.FLAG_ON);
+        W16(OVER, C.FLAG_ON);
     } else if (racing == 1 and last != .wrecked and last != .crash) {
-        W16(OVER, ds.FLAG_ON);
+        W16(OVER, C.FLAG_ON);
         W16(FIN(PLAYER), U16(FRAME) + 1);
     }
 }
@@ -1165,7 +1166,7 @@ fn crashScene() void {
 /// Makes a new opponent: home province, chariot type, style and skill.
 fn newOpponent(i: i32) void { // 0xDA8A
     const ui: u32 = @intCast(i);
-    W8(CH(i, CF_HOME), E.rng(ds.N_PROVINCES));
+    W8(CH(i, CF_HOME), E.rng(C.N_PROVINCES));
     W8(CH(i, CF_TYPE), E.rng(3));
     const st = E.rng(4);
     W8(AI_STYLE + ui, if (st == 3) 1 else st);
@@ -1182,7 +1183,7 @@ fn roster(i: i32) void { // 0xCDFE
     const ui: u32 = @intCast(i);
     const x = S16(ROSTER_XY + 4 * ui);
     const y = S16(ROSTER_XY + 2 + 4 * ui);
-    E.gfxBevelBox(ds.PANEL_COLOR, x, y, x + 0x64, y + 0x50);
+    E.gfxBevelBox(C.PANEL_COLOR, x, y, x + 0x64, y + 0x50);
     const cx = x + 0x32;
     const lh = U8(ds.FONT_HEIGHT) + U8(ds.FONT_LEADING) + 6;
     G.g_text_color = @intCast(U16(PLACE_COLOURS + 2 * ui));
@@ -1480,7 +1481,7 @@ fn skulduggery() void { // 0xC760
             .herbs => blk: {
                 if (U16(ds.TALENTS) < HERBS_COST) break :blk E.messageBox(tableStr(MSG_NO_TALENTS, 0));
                 if (U16(HERBS_USED) != 0) break :blk E.messageBox(tableStr(MSG_ONLY_ONCE, 0));
-                W16(HERBS_USED, ds.FLAG_ON);
+                W16(HERBS_USED, C.FLAG_ON);
                 W16(ds.TALENTS, U16(ds.TALENTS) - HERBS_COST);
                 spent += HERBS_COST;
                 E.messageBox(tableStr(MSG_HERBS, 0));
@@ -1489,7 +1490,7 @@ fn skulduggery() void { // 0xC760
             .vestals => blk: {
                 if (U16(ds.TALENTS) < VESTALS_COST) break :blk E.messageBox(tableStr(MSG_NO_TALENTS, 0));
                 if (U16(VESTALS_USED) != 0) break :blk E.messageBox(tableStr(MSG_ONLY_ONCE, 0));
-                W16(VESTALS_USED, ds.FLAG_ON);
+                W16(VESTALS_USED, C.FLAG_ON);
                 W16(ds.TALENTS, U16(ds.TALENTS) - VESTALS_COST);
                 spent += VESTALS_COST;
                 E.messageBox(tableStr(MSG_VESTALS, 0));
@@ -1513,7 +1514,7 @@ fn betting() void { // 0xC8BE
         var buf: E.Text(80) = .{};
         _ = buf.append(text_import.get_fixed_string(sttx.STR_YOUR_BET)).d(U16(BET)).append(text_import.get_fixed_string(sttx.STR_TALENTS_ODDS))
             .d(U8(ODDS_BY_TYPE + @as(u32, @intCast(U8(CH(PLAYER, CF_TYPE)))))).append(text_import.get_fixed_string(sttx.STR_TO_1));
-        G.g_color = ds.PANEL_COLOR;
+        G.g_color = C.PANEL_COLOR;
         E.gfxFillRect(0x0A, 0x96, 0x91, 0xB4);
         E.textDrawCentered(buf.z(), 0x4E, 0x96);
         const lim = @min(U16(ds.TALENTS), BET_MAX);
@@ -1575,7 +1576,7 @@ fn chooseAndPrepare() bool {
         setCmd(i, .none);
         W16(CH(i, CF_DIST), START_DIST);
         W8(CH(i, CF_WRECK), 0);
-        W16(FIN(i), ds.FLAG_ON);
+        W16(FIN(i), C.FLAG_ON);
         W16(LAT(i), ((r4 + i) & 3) * 0x46);
         W16(SY(i), 0x64);
     }
@@ -1609,7 +1610,7 @@ fn prepare() bool { // 0xC30E
     var i: i32 = 0;
     while (i < N_CHARIOTS) : (i += 1) {
         if (U16(ROSTER_TURN) != U16(ds.TURNS)) newOpponent(i);
-        W16(CH(i, CF_ACTIVE), ds.FLAG_ON);
+        W16(CH(i, CF_ACTIVE), C.FLAG_ON);
         W16(WHIPT(i), U16(FRAME));
     }
     W16(ROSTER_TURN, U16(ds.TURNS));
@@ -1628,9 +1629,9 @@ fn prepare() bool { // 0xC30E
     E.gfxTargetScreen();
     circus();
     E.gfxBevelBox(0, 1, 0xAB, 0x13E, 0xC6); // colour 0 in MCGA
-    E.gfxSunkenBox(ds.PANEL_COLOR, 0x0B, 0xB4, 0x7F, 0xBD);
-    E.gfxSunkenBox(ds.PANEL_COLOR, 0xC4, 0xB0, 0x138, 0xB8);
-    E.gfxSunkenBox(ds.PANEL_COLOR, 0xC4, 0xB9, 0x138, 0xC1);
+    E.gfxSunkenBox(C.PANEL_COLOR, 0x0B, 0xB4, 0x7F, 0xBD);
+    E.gfxSunkenBox(C.PANEL_COLOR, 0xC4, 0xB0, 0x138, 0xB8);
+    E.gfxSunkenBox(C.PANEL_COLOR, 0xC4, 0xB9, 0x138, 0xC1);
     E.fontSelect(FONT_HUD);
     G.g_text_color = E.COL_WHITE;
     E.textDraw(text_import.get_fixed_string(sttx.STR_KEY_S), 7, 0xB5); // S(peed)
@@ -1762,7 +1763,7 @@ pub fn chariotRace() void { // ovl4 0xD0BA
             if (U16(WHIPT(i)) + 0x96 <= U16(FRAME)) {
                 W8(CH(i, CF_HORSES), addCap(S8(CH(i, CF_HORSES)), 1, U8(HORSES_BY_TYPE + @as(u32, @intCast(U8(CH(i, CF_TYPE)))))));
                 W16(WHIPT(i), U16(FRAME));
-                if (i == PLAYER) W16(HUD_HORSES, ds.FLAG_ON);
+                if (i == PLAYER) W16(HUD_HORSES, C.FLAG_ON);
             }
         }
         waitTicks(7);
@@ -1786,7 +1787,7 @@ fn summaryBox(s: []const u8) void { // 0xDFA4, one box
     const y1 = @as(i32, r.y1) + 7;
     const cx = @divTrunc(x0 + x1, 2);
     E.gfxSaveRect(x0, y0, x1, y1);
-    E.gfxBevelBox(ds.PANEL_COLOR, x0, y0, x1, y1);
+    E.gfxBevelBox(C.PANEL_COLOR, x0, y0, x1, y1);
     G.g_text_color = E.COL_BLACK;
     E.textDrawCentered(s, cx, y0 + 7);
     G.g_text_color = E.COL_WHITE;

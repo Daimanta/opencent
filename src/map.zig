@@ -4,6 +4,7 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const C = @import("constants.zig");
 const text_import = @import("text.zig");
 const data_import = @import("data.zig");
 const sttx = @import("translations/static.zig");
@@ -55,7 +56,7 @@ fn drawYear() void { // root 0x4A44
     const y0 = E.dsS16(RECT_YEAR + 2);
     const x1 = E.dsS16(RECT_YEAR + 4);
     const y1 = E.dsS16(RECT_YEAR + 6);
-    E.gfxBevelBox(ds.PANEL_COLOR, x0, y0, x1, y1);
+    E.gfxBevelBox(C.PANEL_COLOR, x0, y0, x1, y1);
     G.g_text_color = E.COL_WHITE;
     E.textDrawCentered(buf.z(), @divTrunc(@as(i32, x0) + x1, 2), @as(i32, y0) + 4);
 }
@@ -64,7 +65,7 @@ fn drawYear() void { // root 0x4A44
 fn drawEndTurn() void { // root 0x4AC6
     const x0: i32 = E.dsS16(RECT_END);
     const y0: i32 = E.dsS16(RECT_END + 2);
-    E.gfxBevelBox(ds.PANEL_COLOR, x0, y0, E.dsS16(RECT_END + 4), E.dsS16(RECT_END + 6));
+    E.gfxBevelBox(C.PANEL_COLOR, x0, y0, E.dsS16(RECT_END + 4), E.dsS16(RECT_END + 6));
     G.g_text_color = E.COL_WHITE;
     E.textDraw(text_import.get_fixed_string(sttx.STR_END_TURN), x0 + 5, y0 + 4);
 }
@@ -72,32 +73,32 @@ fn drawEndTurn() void { // root 0x4AC6
 /// Draws the Roman and enemy fleets on their seas.
 fn drawFleets() void { // root 0x2AF6
     var i: i32 = 0;
-    while (i < ds.N_FLEETS) : (i += 1) {
+    while (i < C.N_FLEETS) : (i += 1) {
         const fleet = data_import.get_fleet(i);
         if (fleet.get_status() == .none) continue;
-        drawAtLocation(if (i < ds.N_ROMAN_FLEETS) SPR_FLEET else SPR_ENEMY_FLEET, fleet.sea);
+        drawAtLocation(if (i < C.N_ROMAN_FLEETS) SPR_FLEET else SPR_ENEMY_FLEET, fleet.sea);
     }
 }
 
 /// Draws the legions on the map (at sea: the legion-on-ship sprite).
 fn drawLegions() void { // root 0x4238
     var i: i32 = 0;
-    while (i < ds.N_LEGIONS) : (i += 1) {
+    while (i < C.N_LEGIONS) : (i += 1) {
         const legion = data_import.get_legion(i);
         if (legion.get_type() == .none) continue;
         const loc: i32 = legion.location;
-        drawAtLocation(if (loc < ds.FIRST_SEA) SPR_LEGION else SPR_LEGION_SEA, loc);
+        drawAtLocation(if (loc < C.FIRST_SEA) SPR_LEGION else SPR_LEGION_SEA, loc);
     }
 }
 
 /// Draws the active enemy armies (on land or at sea).
 fn drawEnemies() void { // root 0x53E1
     var i: i32 = 0;
-    while (i < ds.N_LAND_ENEMIES) : (i += 1) {
+    while (i < C.N_LAND_ENEMIES) : (i += 1) {
         const enemy = data_import.get_enemy(i);
         if (enemy.active == 0) continue;
         const loc: i32 = enemy.location;
-        drawAtLocation(if (loc < ds.FIRST_SEA) SPR_ENEMY else SPR_ENEMY_FLEET, loc);
+        drawAtLocation(if (loc < C.FIRST_SEA) SPR_ENEMY else SPR_ENEMY_FLEET, loc);
     }
 }
 
@@ -107,7 +108,7 @@ pub fn mapDraw() void { // root 0x496A
     E.gfxTargetBg(); // 0x6808
     G.g_bg = s_mapbg;
     var i: u32 = 0;
-    while (i < ds.N_PROVINCES) : (i += 1) {
+    while (i < C.N_PROVINCES) : (i += 1) {
         if (data_import.get_province(@intCast(i)).get_province_status() != .free)
             E.gfxFloodFill(E.dsS16(SEEDS + 4 * i), E.dsS16(SEEDS + 4 * i + 2), E.COL_ROMAN);
     }
@@ -131,11 +132,11 @@ pub fn mapDrawAt(p: i32) void { // 0x496A(p)
 
 /// The province or sea under (x, y) from the map's region table (NONE outside).
 pub fn provinceAt(x: i32, y: i32) i32 {
-    if (y < 0 or y >= E.SCR_H) return ds.NONE;
+    if (y < 0 or y >= E.SCR_H) return C.NONE;
     const row: u32 = E.dsU16(REGION_ROWS + 2 * @as(u32, @intCast(y)));
     var i: u32 = 0;
     var pos: i32 = 0;
-    var id: i32 = ds.NONE;
+    var id: i32 = C.NONE;
     while (pos < E.SCR_W - 1) {
         id = E.dsU8(row + i);
         pos += E.dsU8(row + i + 1);
@@ -144,7 +145,7 @@ pub fn provinceAt(x: i32, y: i32) i32 {
     }
     if (id == REGION_JOKE) {
         E.messageBox(E.dsStr(E.dsU16(GAUL_JOKE)));
-        id = ds.NONE;
+        id = C.NONE;
     }
     return id;
 }
@@ -157,7 +158,7 @@ fn inRect(r: u32, x: i32, y: i32) bool {
 /// A left or right click on the map at (mx, my): a province or sea screen, or a move.
 fn click(in: E.Input, mx: i32, my: i32) void {
     const p = provinceAt(mx, my);
-    if (p < ds.FIRST_SEA) {
+    if (p < C.FIRST_SEA) {
         if (data_import.get_province(p).get_province_status() != .free) {
             E.dsW8(ds.CUR_PROVINCE, @intCast(p));
             if (in == .left) {
@@ -165,16 +166,16 @@ fn click(in: E.Input, mx: i32, my: i32) void {
                 E.provinceScreen(p);
             } else E.legionSelectMove(p); // right button: move a legion
         } else E.foreignProvince(p); // 0x722F
-    } else if (p != ds.NONE) { // a sea (0x0892)
-        var f: i32 = ds.NONE;
+    } else if (p != C.NONE) { // a sea (0x0892)
+        var f: i32 = C.NONE;
         var i: i32 = 0;
-        while (i < ds.N_FLEETS) : (i += 1) {
+        while (i < C.N_FLEETS) : (i += 1) {
             const fleet = data_import.get_fleet(i);
             if (fleet.sea == p and fleet.get_status() != .none) f = i;
         }
-        if (f != ds.NONE and in == .right) {
+        if (f != C.NONE and in == .right) {
             E.legionSelectMove(p); // legions on board
-        } else if (f < ds.N_ROMAN_FLEETS and in == .left) {
+        } else if (f < C.N_ROMAN_FLEETS and in == .left) {
             E.fleetSelectMove(p); // 0x2C6D, 0x2F58, 0x2B3E
         } else E.foreignProvince(p);
     }

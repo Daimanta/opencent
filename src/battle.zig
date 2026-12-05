@@ -6,6 +6,7 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const C = @import("constants.zig");
 const sys = @import("sys.zig");
 const text_import = @import("text.zig");
 const sttx = @import("translations/static.zig");
@@ -1073,7 +1074,7 @@ fn unitInfo(i: i32) void { // 0xDCA2
     const x0: i32 = if (sx < E.SCR_CX) 0xF7 else 2;
     var b: E.Text(160) = .{};
     if (u.type != .general) {
-        E.gfxBevelBox(ds.PANEL_COLOR, x0, 0x18, x0 + 0x46, 0x40);
+        E.gfxBevelBox(C.PANEL_COLOR, x0, 0x18, x0 + 0x46, 0x40);
         _ = b.append(E.roman(@intCast(i))).append(if (u.side == 1) text_import.get_fixed_string(sttx.STR_UNIT) else tableStr(COHORT_WORD, 0));
         G.g_text_color = E.COL_WHITE;
         E.textDraw(b.z(), x0 + 5, 0x1D);
@@ -1110,7 +1111,7 @@ fn unitInfo(i: i32) void { // 0xDCA2
         bx0 = 2;
         bx1 = w + 2;
     }
-    E.gfxBevelBox(ds.PANEL_COLOR, bx0, 0x18, bx1, h + 0x18);
+    E.gfxBevelBox(C.PANEL_COLOR, bx0, 0x18, bx1, h + 0x18);
     G.g_text_color = E.COL_WHITE;
     E.textDrawCentered(s, @divTrunc(bx0 + bx1, 2), 0x18 + 7);
 }
@@ -1166,7 +1167,7 @@ fn buttons() void { // 0xD95D
     var k: u32 = 0;
     while (k < 4) : (k += 1) {
         const r = BUTTONS + 8 * k;
-        E.gfxBevelBox(ds.PANEL_COLOR, E.dsS16(r), E.dsS16(r + 2), E.dsS16(r + 4), E.dsS16(r + 6));
+        E.gfxBevelBox(C.PANEL_COLOR, E.dsS16(r), E.dsS16(r + 2), E.dsS16(r + 4), E.dsS16(r + 6));
         G.g_text_color = E.COL_WHITE;
         E.textDraw(tableStr(BUTTON_LABELS, k), @as(i32, E.dsS16(r)) + 5, @as(i32, E.dsS16(r + 2)) + 5);
     }
@@ -1460,9 +1461,9 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
             data_import.write_province(loc, province);
         }
         const neighbours = data_import.get_neighbours(loc);
-        for (0..ds.N_NEIGHBOURS) |k| {
+        for (0..C.N_NEIGHBOURS) |k| {
             const nb: i32 = neighbours[k];
-            if (nb < ds.N_PROVINCES) {
+            if (nb < C.N_PROVINCES) {
                 var province = data_import.get_province(nb);
                 province.morale_base = @intCast(@min(@as(i32, province.morale_base) + 25, 100));
                 data_import.write_province(nb, province);
@@ -1498,7 +1499,7 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
     const x1: i32 = @as(i16, r.x1 +% 7);
     const y1: i32 = @as(i16, r.y1 +% 7);
     E.musicPlay(E.dsU8(SONG_INTRO));
-    E.gfxBevelBox(ds.PANEL_COLOR, x0, y0, x1, y1);
+    E.gfxBevelBox(C.PANEL_COLOR, x0, y0, x1, y1);
     G.g_text_color = E.COL_BLACK;
     E.textDrawCentered(text, @divTrunc(x0 + x1, 2), y0 + 7);
     num(rlost, 0x78, 0x8A, true);
@@ -1551,9 +1552,9 @@ pub fn landBattle(loc: i32, legion: i32, enemy: i32) i32 {
     E.musicStop();
     var legion_strct = data_import.get_legion(legion);
     s_cmd = legion_strct.commander;
-    if (s_cmd >= ds.N_COMMANDERS) s_cmd = 0;
+    if (s_cmd >= C.N_COMMANDERS) s_cmd = 0;
     E.dsW16(ds.BATTLES, E.dsU16(ds.BATTLES) +% 1);
-    if (enemy == ds.REBELS) { // rebels: the province's own army
+    if (enemy == C.REBELS) { // rebels: the province's own army
         const province = data_import.get_province(loc);
 
         A.inf = province.native_infantry;
@@ -1591,7 +1592,7 @@ pub fn landBattle(loc: i32, legion: i32, enemy: i32) i32 {
     data_import.write_legion(legion, legion_strct);
     s_moved = .{ 0, 0 };
     s_idle = .{ 0, 0 };
-    if (E.dsU8(ds.MUSIC_ON) == ds.NONE) { // fanfare first
+    if (E.dsU8(ds.MUSIC_ON) == C.NONE) { // fanfare first
         E.timerMark(2);
         E.musicPlay(E.dsU8(SONG_INTRO));
         while (E.timerElapsed(2) < FANFARE_TICKS and !E.intro_vars.g_quit) _ = E.sysFrame();
@@ -1623,7 +1624,7 @@ pub fn landBattle(loc: i32, legion: i32, enemy: i32) i32 {
     }
     if (!E.intro_vars.g_quit) won = result(loc, legion);
     if (A.home != loc) { // the army's record
-        if (enemy != ds.REBELS) {
+        if (enemy != C.REBELS) {
             var enemy_army = data_import.get_enemy(enemy);
             enemy_army.home = A.home;
             enemy_army.cavalry = A.cav;

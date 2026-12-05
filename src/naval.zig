@@ -7,6 +7,7 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const C = @import("constants.zig");
 const sys = @import("sys.zig");
 const text_import = @import("text.zig");
 const sttx = @import("translations/static.zig");
@@ -482,7 +483,7 @@ fn hud() void { // 0xC745
     var wd = @divTrunc(0x73 * S8(HULL(0)), 0x3C);
     G.g_color = 4;
     E.gfxFillRect(0, 0xBE, wd, 0xC4);
-    G.g_color = ds.PANEL_COLOR;
+    G.g_color = C.PANEL_COLOR;
     E.gfxFillRect(wd, 0xBE, 0x73, 0xC4);
     if (S8(HULL(1)) <= 0) {
         W8(HULL(1), 0);
@@ -491,7 +492,7 @@ fn hud() void { // 0xC745
     wd = @divTrunc(0x73 * S8(HULL(1)), 0x3C);
     G.g_color = 4;
     E.gfxFillRect(0x13F - wd, 0xBE, 0x13F, 0xC4);
-    G.g_color = ds.PANEL_COLOR;
+    G.g_color = C.PANEL_COLOR;
     E.gfxFillRect(0xCC, 0xBE, 0x13F - wd, 0xC4);
     E.gfxFillRect(0x77, 0xC1, 0xC7, 0xC7);
     G.g_text_color = E.COL_BLACK;
@@ -514,7 +515,7 @@ fn shipCounts(r: i32, e: i32) void { // 0xDCB8
     W16(ROMAN_SHIPS, rs);
     W16(ENEMY_SHIPS, es);
     clipBottom(0xC7);
-    G.g_color = ds.PANEL_COLOR;
+    G.g_color = C.PANEL_COLOR;
     G.g_text_color = E.COL_BLACK;
     const y0 = 0xBB + U8(@intCast(U16(ds.FONT_DESC + 2)));
     const y1 = y0 + U8(ds.FONT_HEIGHT);
@@ -534,7 +535,7 @@ fn screen(r: i32, e: i32) void { // 0xBED7
     E.gfxFillRect(0, 0, 0x13F, 0xB9);
     G.g_color = E.COL_BLACK;
     E.gfxHline(0, 0xBA, 0x13F);
-    G.g_color = ds.PANEL_COLOR;
+    G.g_color = C.PANEL_COLOR;
     E.gfxFillRect(0, 0xBB, 0x13F, 0xC7);
     G.g_text_color = E.COL_BLACK;
     E.fontSelect(FONT_HUD);
@@ -1054,7 +1055,7 @@ fn romeLosses(r: i32) void { // 0xDD58
     var lost: u32 = 0;
     var t: u32 = 0;
     var fleet = data_import.get_fleet(r);
-    while (t < ds.N_SHIP_TYPES) : (t += 1) {
+    while (t < C.N_SHIP_TYPES) : (t += 1) {
         var n: u32 = fleet.get_ship_number(@intCast(t));
         const v: u32 = @as(u16, @truncate(n *% @as(u32, @intCast(U16(ROMAN_DEAD))) +% @as(u32, @intCast(U16(CREW_REMAINDER + 2 * t)))));
         var q = v / rships;
@@ -1163,7 +1164,7 @@ fn volley(r: i32, e: i32) bool { // 0xDA7A
     var a: u32 = ENEMY_SHIPS_LOST;
     while (a < VOLLEY_END) : (a += 2) W16(a, 0);
     const l = rome_fleet.legion;
-    if (l != ds.NONE) {
+    if (l != C.NONE) {
         const legion = data_import.get_legion(l);
         W16(ROMAN_ARMY, legion.infantry +% legion.cavalry);
         var m: i32 = 0;
@@ -1172,7 +1173,7 @@ fn volley(r: i32, e: i32) bool { // 0xDA7A
         }
     }
     var t: i32 = 0;
-    while (t < ds.N_SHIP_TYPES) : (t += 1) {
+    while (t < C.N_SHIP_TYPES) : (t += 1) {
         const rfleet = data_import.get_fleet(r);
         const n = rfleet.get_ship_number(@intCast(t));
         W16(ROMAN_SHIPS, U16(ROMAN_SHIPS) + n);
@@ -1416,7 +1417,7 @@ fn chooseShip(r: i32) i32 { // 0xC29D
     var n: u32 = 0;
     var t: i32 = 0;
     const rfleet = data_import.get_fleet(r);
-    while (t < ds.N_SHIP_TYPES) : (t += 1) {
+    while (t < C.N_SHIP_TYPES) : (t += 1) {
         if (rfleet.get_ship_number(@intCast(t)) == 0) continue;
         list[n] = t;
         const ut: u32 = @intCast(t);
@@ -1644,7 +1645,7 @@ pub fn navalBattle(r: i32, e: i32) E.NavalResult {
     W8(TYPE(1), me);
     if (me == 0xFF) return .{ .retreat = true };
     var t: i32 = 0;
-    while (t < ds.N_SHIP_TYPES) : (t += 1) {
+    while (t < C.N_SHIP_TYPES) : (t += 1) {
         if (enemy_fleet.get_ship_number(@intCast(t)) != 0) W8(TYPE(0), t);
     }
     W8(HULL(1), U8(HULL_BY_TYPE + @as(u32, @intCast(U8(TYPE(1))))));
@@ -1807,13 +1808,13 @@ pub fn armyFleet(e: i32) void {
     n += n >> 3;
     if (n == 0) n = 1; // (the original divides by zero here)
     var k: i32 = 0;
-    var fleet = data_import.get_fleet(ds.ARMY_AT_SEA);
-    while (k < ds.N_SHIP_TYPES) : (k += 1) {
+    var fleet = data_import.get_fleet(C.ARMY_AT_SEA);
+    while (k < C.N_SHIP_TYPES) : (k += 1) {
         fleet.set_ship_number(@intCast(k), if (k == t) @intCast(n) else 0);
     }
     fleet.sea = data_import.get_enemy(e).location;
     fleet.set_status(.ready);
     fleet.legion = @intCast(e);
     fleet.men_per_ship = @truncate(men / n);
-    data_import.write_fleet(ds.ARMY_AT_SEA, fleet);
+    data_import.write_fleet(C.ARMY_AT_SEA, fleet);
 }

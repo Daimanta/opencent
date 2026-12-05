@@ -6,6 +6,7 @@
 const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
+const C = @import("constants.zig");
 const text_import = @import("text.zig");
 const sttx = @import("translations/static.zig");
 const G = E.gfx_vars;
@@ -297,7 +298,7 @@ fn crowdMeter(v: i32) void { // 0xC179
     const w = std.math.clamp(@divTrunc(0x91 * v, 30), 0, 0x91);
     G.g_color = E.COL_WHITE;
     E.gfxFillRect(0x52, 0x0D, w + 0x52, 0x11);
-    G.g_color = ds.PANEL_COLOR;
+    G.g_color = C.PANEL_COLOR;
     E.gfxFillRect(w + 0x52, 0x0D, 0xDD, 0x11);
 }
 
@@ -487,7 +488,7 @@ fn fight(foe: i32) void { // 0xB82E
     healthBar(false);
     E.timerMark(1);
     s_crowd = @as(i32, O.level) + P.level + 2;
-    E.gfxSunkenBox(ds.PANEL_COLOR, 0x4F, 0x0A, 0xEA, 0x14);
+    E.gfxSunkenBox(C.PANEL_COLOR, 0x4F, 0x0A, 0xEA, 0x14);
     crowdMeter(s_crowd);
     while (!done and !E.intro_vars.g_quit) {
         if (P.move == MV_DONE or O.move == MV_DONE) done = true;
@@ -751,7 +752,7 @@ pub fn gladiatorShow() void { // ovl3 0xB110
         render();
         E.musicPlay(SONG_FIGHT);
         E.dsW16(ds.GAMES_HELD, E.dsU16(ds.GAMES_HELD) +% 1); // games held
-        if (@as(i8, @bitCast(E.dsU8(ds.GAMES_CHANCE_ROME))) > ds.GAMES_CHANCE_MIN) E.dsW8(ds.GAMES_CHANCE_ROME, ds.GAMES_CHANCE_MIN);
+        if (@as(i8, @bitCast(E.dsU8(ds.GAMES_CHANCE_ROME))) > C.GAMES_CHANCE_MIN) E.dsW8(ds.GAMES_CHANCE_ROME, C.GAMES_CHANCE_MIN);
         E.dsW16(ds.GAMES_WANTED_ROME, 0); // Rome's demand is met
         fight(foe);
         E.gfxTargetScreen();
