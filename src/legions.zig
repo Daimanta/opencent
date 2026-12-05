@@ -53,7 +53,7 @@ pub fn listOpened(y1: i32) void {
 
 /// Name of province p.
 fn provName(p: i32) []const u8 {
-    return E.dsStr(E.dsU16(ds.PROVINCE_NAMES + 2 * @as(u32, @intCast(p))));
+    return C.LOCATION_NAMES[@intCast(p)];
 }
 /// Height of the current font.
 fn fh() i32 {
@@ -105,17 +105,17 @@ fn legionRow(i: i32, y: i32, mode: i32) void { // root 0x3DB5: mode 0 location, 
     const legion = data_import.get_legion(i);
     textRight(E.roman(legion.number), x, y);
     E.textDraw(legion.get_name(), x + 2, y);
-    E.textDraw(tableStr(ds.LEGION_TYPE_NAMES, legion.type), COLUMN_TYPE, y);
+    E.textDraw(C.LEGION_TYPE_NAMES[@intCast(legion.type)], COLUMN_TYPE, y);
     numRight(legion.infantry, COLUMN_INF, y);
     numRight(legion.cavalry, COLUMN_CAV, y);
     const where = if (mode != 0)
-        tableStr(ds.COURAGE_NAMES, (legion.courage / C.LEVEL_STEP))
+        C.courageName(legion.courage / C.LEVEL_STEP)
     else if (legion.fleet != C.NONE)
-        tableStr(ds.FLEET_NAMES, legion.fleet)
+        C.FLEET_NAMES[@intCast(legion.fleet)]
     else
         provName(legion.location);
     E.textDrawCentered(where, COLUMN_WHERE, y);
-    E.textDrawCentered(tableStr(ds.UNIT_STATUS_NAMES, legion.status), COLUMN_STATUS, y);
+    E.textDrawCentered(C.UNIT_STATUS_NAMES[@intCast(legion.status)], COLUMN_STATUS, y);
 }
 
 /// Shows the legions in province p as a list at the top of the map.
@@ -230,7 +230,7 @@ fn raiseLegion(t: C.LegionType, p: i32) bool { // root 0x4390
             legion.met_elephants = 0;
             legion.home = @intCast(p);
             legion.fleet = C.NONE;
-            const name = tableStr(ds.LEGION_NAMES, @intCast(p));
+            const name = C.LEGION_NAMES[@intCast(p)];
             legion.set_name(name);
             const no = province.legion_no +% 1; // next legion number
             province.legion_no = if (no > C.LEGION_NO_MAX) 1 else no;

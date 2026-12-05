@@ -54,7 +54,7 @@ var s_bought: [C.N_SHIP_TYPES]u16 = @splat(0); // DS:0x12D4
 
 /// Name of fleet f.
 fn fleetName(f: i32) []const u8 {
-    return E.dsStr(E.dsU16(ds.FLEET_NAMES + 2 * @as(u32, @intCast(f))));
+    return C.FLEET_NAMES[@intCast(f)];
 }
 /// Draws a number right-aligned at x.
 fn numRight(v: u32, x: i32, y: i32) void {
@@ -284,7 +284,7 @@ fn fleetRow(f: i32, y: i32) void { // root 0x2E94
     numRight(fleet.galleons, COLUMN_GAL, y);
     const i = fleet.legion;
     E.textDrawCentered(if (!fleet.has_legion()) text_import.get_fixed_string(.none) else E.roman(data_import.get_legion(i).number), COLUMN_LEGION, y);
-    E.textDrawCentered(E.dsStr(E.dsU16(ds.UNIT_STATUS_NAMES + 2 * @as(u32, @intFromEnum(fleet.get_status())))), COLUMN_STATUS, y);
+    E.textDrawCentered(C.UNIT_STATUS_NAMES[@intFromEnum(fleet.get_status())], COLUMN_STATUS, y);
 }
 
 /// Shows the list of Roman fleets in a sea at the top of the map.

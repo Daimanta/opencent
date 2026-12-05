@@ -604,7 +604,7 @@ fn fineTuning() void {
         G.g_text_color = E.COL_WHITE; // 0x1A5C: current levels
         for (std.enums.values(C.Game), 0..) |g, i| {
             const lvl: u32 = E.difficulty(g);
-            E.textDraw(E.dsStr(E.dsU16(ds.DIFFICULTY_NAMES + 2 * lvl)), LEVELS_X, LEVELS_Y + LEVELS_DY * @as(i32, @intCast(i)));
+            E.textDraw(C.DIFFICULTY_NAMES[lvl], LEVELS_X, LEVELS_Y + LEVELS_DY * @as(i32, @intCast(i)));
         }
         const gm = menuRun(M_FINE_TUNING); // the games, then Exit
         if (gm >= C.N_DIFF or E.intro_vars.g_quit) return; // Exit / Esc

@@ -74,7 +74,7 @@ inline fn s8(v: u8) i32 {
 
 /// Name of province p.
 fn provName(p: i32) []const u8 {
-    return strAt(ds.PROVINCE_NAMES + 2 * @as(u32, @intCast(p)));
+    return C.LOCATION_NAMES[@intCast(p)];
 }
 /// The string a DGROUP string pointer points to.
 fn strAt(ptr_off: u32) []const u8 {
@@ -438,7 +438,7 @@ fn enemyMove(e: i32) void { // root 0x4F47
         while (f < C.N_ROMAN_FLEETS) : (f += 1) {
             const fleet = data_import.get_fleet(f);
             if (fleet.get_status() == .none or fleet.sea != to) continue;
-            battleMessage(e, to, 0, strAt(ds.FLEET_NAMES + 2 * @as(u32, @intCast(f))));
+            battleMessage(e, to, 0, C.FLEET_NAMES[@intCast(f)]);
             const r = battleNaval(f, C.ARMY_AT_SEA, e); // 0x5344 sets up fleet record 6
             if (r.enemy_gone) return;
             if (r.retreat) fleetRetreat(f);
@@ -639,7 +639,7 @@ fn randomEvent(income: u32) void {
         if (lost == 0) return;
         _ = b.append(strAt(MSG_STORMS)).append(strAt(if (ev == EV_STORM_AT_SEA) MSG_CAUGHT else MSG_AT_ANCHOR)).d(lost).append(strAt(MSG_SHIPS_LOST));
     } else if (ev == EV_PROMOTION) { // the name of the next rank
-        _ = b.append(strAt(EVENT_TEXTS + 2 * ev)).append(strAt(ds.RANK_NAMES + 2 + 2 * @as(u32, E.dsU8(ds.RANK)))).append(text_import.get_fixed_string(.period));
+        _ = b.append(strAt(EVENT_TEXTS + 2 * ev)).append(C.RANK_NAMES[@min(@as(usize, E.dsU8(ds.RANK)) + 1, C.N_RANKS - 1)]).append(text_import.get_fixed_string(.period));
     } else if (ev == EV_DISEASE) { // plague: always legion 0's location (rng(0))
         var any = false;
         var i: i32 = 0;

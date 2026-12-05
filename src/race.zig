@@ -1187,7 +1187,7 @@ fn roster(i: i32) void { // 0xCDFE
     const cx = x + 0x32;
     const lh = U8(ds.FONT_HEIGHT) + U8(ds.FONT_LEADING) + 6;
     G.g_text_color = @intCast(U16(PLACE_COLOURS + 2 * ui));
-    E.textDrawCentered(tableStr(ds.PROVINCE_NAMES, U8(CH(i, CF_HOME))), cx, y + 6);
+    E.textDrawCentered(C.LOCATION_NAMES[@intCast(U8(CH(i, CF_HOME)))], cx, y + 6);
     if (i != PLAYER) E.textDrawCentered(tableStr(STYLE_NAMES, U8(AI_STYLE + ui)), cx, y + lh);
     E.textDrawCentered(tableStr(TYPE_NAMES, U8(CH(i, CF_TYPE))), cx, y - lh + 0x50);
     draw(&s_race, U8(CHARIOT_PIC + @as(u32, @intCast(U8(CH(i, CF_TYPE))))), x + 0x21, y + 0x24);

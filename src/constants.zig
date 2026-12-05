@@ -187,3 +187,176 @@ pub const NEIGHBOURS = [N_LOCATIONS][N_NEIGHBOURS]u8{
     .{ 4, 12, 23, 34, NONE, NONE, NONE, NONE }, // 35
     .{ 7, 8, 14, 20, 25, 26, 28, NONE }, // 36
 };
+
+// ---- names (string tables of the original's DGROUP, extracted from OVL0.OVL) ----
+
+/// Province and sea names, by location. DS:0x5222.
+pub const LOCATION_NAMES = [N_LOCATIONS][]const u8{
+    "Italia", // 0
+    "Carthago", // 1
+    "Aegyptus", // 2
+    "Macedonia", // 3
+    "Gaul", // 4
+    "Parthia", // 5
+    "Syria", // 6
+    "Thracia", // 7
+    "Pontus", // 8
+    "Asia", // 9
+    "Cilicia", // 10
+    "Alpes", // 11
+    "Germania", // 12
+    "Dalmatia", // 13
+    "Dacia", // 14
+    "Hispania", // 15
+    "Mauretania", // 16
+    "Cyrenaica", // 17
+    "Arabia", // 18
+    "Mesopotamia", // 19
+    "Armenia", // 20
+    "Sicilia", // 21
+    "Sardinia", // 22
+    "Britannia", // 23
+    "Narbonensis", // 24
+    "Scythia", // 25
+    "Sarmatia", // 26
+    "Mare Aegyptus", // 27
+    "Mare Aegean", // 28
+    "Mare Nostrum", // 29
+    "Mare Nostrum", // 30
+    "Mare Adriaticum", // 31
+    "Mare Tyrrhenum", // 32
+    "Mare Nostrum", // 33
+    "Oceanus Atlanticus", // 34
+    "Mare Germanicum", // 35
+    "Pontus Euxinus", // 36
+};
+/// The leader of each province. DS:0x5F1C.
+pub const LEADER_NAMES = [N_PROVINCES][]const u8{
+    "Cinna", // 0
+    "Hannibal", // 1
+    "Cleopatra", // 2
+    "Philip of Macedon", // 3
+    "Vercingetorix", // 4
+    "Darius the Great", // 5
+    "Antiochus", // 6
+    "Thorax of Thrace", // 7
+    "Mithridates", // 8
+    "Attalus", // 9
+    "Absolna the Rotten", // 10
+    "Vindelic", // 11
+    "Arminius", // 12
+    "Bato", // 13
+    "Decebalus", // 14
+    "Hasdrubal", // 15
+    "King Juba", // 16
+    "Bocchus", // 17
+    "Mamud the Terrible", // 18
+    "Horaxus", // 19
+    "Bertonus", // 20
+    "Hamilcar", // 21
+    "Darminus", // 22
+    "Caswallon", // 23
+    "Galba", // 24
+    "Chrysogones", // 25
+    "Malodor the Impaler", // 26
+};
+/// Legion names, by the province where a legion is raised (5 characters at most). DS:0x1C2E.
+pub const LEGION_NAMES = [N_PROVINCES][]const u8{
+    " Ital", // 0
+    " Car", // 1
+    " Aeg", // 2
+    " Mac", // 3
+    " Gaul", // 4
+    " Par", // 5
+    " Syr", // 6
+    " Thr", // 7
+    " Pont", // 8
+    " Asia", // 9
+    " Cil", // 10
+    " Alp", // 11
+    " Germ", // 12
+    " Dalm", // 13
+    " Dac", // 14
+    " Hisp", // 15
+    " Maur", // 16
+    " Cyrn", // 17
+    " Arab", // 18
+    " Mes", // 19
+    " Arm", // 20
+    " Sic", // 21
+    " Sard", // 22
+    " Brit", // 23
+    " Narb", // 24
+    " Scy", // 25
+    " Sar", // 26
+};
+/// Fleet names; the last one is the army at sea (ARMY_AT_SEA). DS:0x1100.
+pub const FLEET_NAMES = [N_FLEETS + 1][]const u8{
+    "Fleet I", // 0
+    "Fleet II", // 1
+    "Fleet III", // 2
+    "Carthaginian Fleet", // 3
+    "Aegyptian Fleet", // 4
+    "Macedonian Fleet", // 5
+    "Marauding Fleet", // 6
+};
+/// Legion and fleet status, by UnitStatus. DS:0x1B54.
+pub const UNIT_STATUS_NAMES = [3][]const u8{
+    "Ready", // 0
+    "Moved", // 1
+    "Forming", // 2
+};
+/// Legion types, by LegionType. DS:0x1C64.
+pub const LEGION_TYPE_NAMES = [N_LEGION_TYPES][]const u8{
+    "Inf", // 0
+    "Cav", // 1
+    "Army", // 2
+};
+/// Province status, by ProvinceStatus (a free province shows nothing). DS:0x57B2.
+pub const STATUS_NAMES = [5][]const u8{
+    "", // 0
+    "Occupied", // 1
+    "Ally", // 2
+    "Colony", // 3
+    "Citizens", // 4
+};
+/// Morale levels. DS:0x5734.
+pub const MORALE_NAMES = [MORALE_CONTENT + 1][]const u8{
+    "Rebellious", // 0
+    "Angry", // 1
+    "Restless", // 2
+    "Content", // 3
+};
+/// Courage levels (courage / LEVEL_STEP). DS:0x7486.
+pub const COURAGE_NAMES = [4][]const u8{
+    "Panicky", // 0
+    "Weak", // 1
+    "Good", // 2
+    "Fierce", // 3
+};
+/// Ranks. DS:0x5972.
+pub const RANK_NAMES = [N_RANKS][]const u8{
+    "Officer", // 0
+    "Centurion", // 1
+    "Tribune", // 2
+    "Legatus", // 3
+    "General", // 4
+    "Praetor", // 5
+    "Consul", // 6
+    "Proconsul", // 7
+    "Caesar", // 8
+};
+/// Difficulty levels, then "Fine Tuning" (DIFF_MIXED). DS:0x0484.
+pub const DIFFICULTY_NAMES = [N_DIFF + 1][]const u8{
+    "Galley Slave", // 0
+    "Legionnaire", // 1
+    "Senator", // 2
+    "Emperor", // 3
+    "Fine Tuning", // 4
+};
+
+/// The name of a courage level. The original reads past the table for courage 100 and more
+/// (bytes that are not a name); here those show the highest level.
+pub fn courageName(level: u32) []const u8 {
+    return COURAGE_NAMES[@min(level, COURAGE_NAMES.len - 1)];
+}

@@ -80,7 +80,7 @@ const T_LONG_PAUSE = 0x90;
 
 /// Name of province p.
 fn provName(p: i32) []const u8 {
-    return tableStr(ds.PROVINCE_NAMES, @intCast(p));
+    return C.LOCATION_NAMES[@intCast(p)];
 }
 /// u16 string pointer number i of a table at DS:table.
 fn tableStr(table: u32, i: u32) []const u8 {
@@ -115,7 +115,7 @@ pub fn foreignProvince(p: i32) void {
         while (f < C.N_FLEETS) : (f += 1) {
             const fleet = data_import.get_fleet(f);
             if (fleet.get_status() != .none and fleet.sea == p) {
-                _ = b.append(tableStr(ds.FLEET_NAMES, @intCast(f))).append(text_import.get_fixed_string(.in_2));
+                _ = b.append(C.FLEET_NAMES[@intCast(f)]).append(text_import.get_fixed_string(.in_2));
                 break;
             }
         }
@@ -279,7 +279,7 @@ fn scoutReport(p: i32, a: *const E.Archive) void {
     prompt();
     blank(2);
     var g: E.Text(400) = .{};
-    _ = g.append(tableStr(ds.LEADER_NAMES, @intCast(p))).append(text_import.get_fixed_string(.the_leader_of)).append(provName(p)).append(text_import.get_fixed_string(.offers_a_greeting));
+    _ = g.append(C.LEADER_NAMES[@intCast(p)]).append(text_import.get_fixed_string(.the_leader_of)).append(provName(p)).append(text_import.get_fixed_string(.offers_a_greeting));
     say(g.z(), 0, 0); // "Hannibal, the leader of Carthago, offers a greeting:"
 }
 

@@ -109,14 +109,10 @@ pub fn rng(n: i32) i32 {
     return @intCast((@as(u32, s_r1 ^ s_r2) * nn) >> 16);
 }
 
-/// u16 string pointer number i of a table at DS:table.
-fn tableStr(table: u32, i: u32) []const u8 {
-    return E.dsStr(E.dsU16(table + 2 * i));
-}
 
 /// Name of province p.
 fn provName(p: i32) []const u8 {
-    return tableStr(ds.PROVINCE_NAMES, @intCast(p));
+    return C.LOCATION_NAMES[@intCast(p)];
 }
 
 /// Morale level of a province: 0 Rebellious, 1 Angry, 2 Restless, 3 Content.
@@ -139,8 +135,8 @@ fn numRight(v: i64, x: i32, y: i32) void { // root 0x8AF4: itoa + right-align
 fn listRow(p: i32, y: i32) void { // root 0x6BC6
     const province = data_import.get_province(p);
     E.textDraw(provName(p), COLUMN_NAME, y);
-    E.textDraw(tableStr(ds.STATUS_NAMES, province.status), COLUMN_STATUS, y);
-    E.textDraw(tableStr(ds.MORALE_NAMES, @intCast(provMorale(p))), COLUMN_MORALE, y);
+    E.textDraw(C.STATUS_NAMES[@intCast(province.status)], COLUMN_STATUS, y);
+    E.textDraw(C.MORALE_NAMES[@intCast(provMorale(p))], COLUMN_MORALE, y);
     numRight(province.manpower, COLUMN_MANPOWER, y);
     numRight(province.last_tax, COLUMN_TAX, y);
 }
@@ -172,7 +168,7 @@ pub fn provinceList() void { // root 0x69F0
     E.textDrawCentered(text_import.get_fixed_string(.click_to_continue), E.SCR_W / 2, bottom - (lh + 2));
     G.g_text_color = E.COL_BLACK;
     var col: u32 = LIST_HEADERS;
-    while (col < ds.STATUS_NAMES) : (col += 4) // column headers
+    while (col < LIST_HEADERS + 4 * 4) : (col += 4) // column headers
         E.textDraw(E.dsStr(E.dsU16(col)), E.dsS16(col + 2), lh + top + 6);
     const y0 = 2 * (lh + 3) + top;
     var y = y0;
@@ -257,17 +253,17 @@ fn rankPanel() void { // root 0x3510
     var b: E.Text(96) = .{};
     E.panel(RANK_PANEL_X, RANK_PANEL_Y);
     G.g_text_color = E.COL_BLACK;
-    _ = b.append(text_import.get_fixed_string(.rank)).append(tableStr(ds.RANK_NAMES, E.dsU8(ds.RANK)))
+    _ = b.append(text_import.get_fixed_string(.rank)).append(C.RANK_NAMES[@intCast(E.dsU8(ds.RANK))])
         .append(text_import.get_fixed_string(.talents)).d(E.dsU16(ds.TALENTS));
     E.textDraw(b.z(), INFO_X, RANK_TEXT_Y);
 }
 
 /// The name of the difficulty level ("Mixed" when the games differ).
 fn levelName() []const u8 {
-    var lvl = tableStr(ds.DIFFICULTY_NAMES, E.dsU8(ds.DIFFICULTY));
+    var lvl = C.DIFFICULTY_NAMES[@intCast(E.dsU8(ds.DIFFICULTY))];
     var i: u32 = 1;
     while (i < C.N_DIFF) : (i += 1) {
-        if (E.dsU8(ds.DIFFICULTY + i) != E.dsU8(ds.DIFFICULTY)) lvl = tableStr(ds.DIFFICULTY_NAMES, C.DIFF_MIXED);
+        if (E.dsU8(ds.DIFFICULTY + i) != E.dsU8(ds.DIFFICULTY)) lvl = C.DIFFICULTY_NAMES[C.DIFF_MIXED];
     }
     return lvl;
 }
@@ -276,16 +272,16 @@ fn levelName() []const u8 {
 fn provInfo(p: i32) void { // root 0x6F30
     const m = provMorale(p);
     var b: E.Text(200) = .{};
-    _ = b.append(text_import.get_fixed_string(.the_people_are)).append(tableStr(ds.MORALE_NAMES, @intCast(m)));
+    _ = b.append(text_import.get_fixed_string(.the_people_are)).append(C.MORALE_NAMES[@intCast(m)]);
     G.g_text_color = E.COL_BLACK;
     E.textDrawCentered(b.z(), INFO_CX, PEOPLE_Y);
     var i: E.Text(200) = .{};
 
     const province = data_import.get_province(p);
-    _ = i.append(text_import.get_fixed_string(.status)).append(tableStr(ds.STATUS_NAMES, province.status))
+    _ = i.append(text_import.get_fixed_string(.status)).append(C.STATUS_NAMES[@intCast(province.status)])
       .append(text_import.get_fixed_string(.tribute)).d(province.last_tax)
       .append(text_import.get_fixed_string(.manpower)).d(province.manpower)
-      .append(text_import.get_fixed_string(.courage)).append(tableStr(ds.COURAGE_NAMES, province.courage / C.LEVEL_STEP));
+      .append(text_import.get_fixed_string(.courage)).append(C.courageName(province.courage / C.LEVEL_STEP));
 
     E.textDraw(i.z(), INFO_X, INFO_Y);
     E.gfxDrawPic(E.uiSprite2(m), FACE_X, FACE_Y);

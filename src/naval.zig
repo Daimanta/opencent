@@ -130,11 +130,11 @@ const ROMAN_SHIP = 1;
 const HULL_BY_TYPE = 0x8EE2; // u8 hull strength by ship type
 const ENEMY_COURAGE_BONUS = 0x8EE6; // u8 by naval difficulty
 const ROMAN_COURAGE_BONUS = 0x8EEA;
-const RPT_OUR_FLEET = 0x9396; // string pointers filled in for the battle report
-const RPT_THEIR_FLEET = 0x939A;
-const RPT_SEA = 0x939E;
-const RPT_DUEL = 0x93A2;
-const RPT_OUTCOME = 0x93A4;
+// the battle report: <our fleet> RPT_MET <their fleet> RPT_WAVES <sea> RPT_END <duel> <outcome>
+const RPT_MET = 0x9398; // u16 string pointer: " met the "
+const RPT_WAVES = 0x939C; // " on the gently\nrolling waves of "
+const RPT_END = 0x93A0; // ".\n\n"
+const RPT_OUTCOME = 0x93A4; // the outcome's string pointer before the first report
 const BEARING_TURN = 0x93A6; // s8 tables of the enemy's steering by heading
 const HEAD_DX_SIGN = 0x93B6;
 const HEAD_DY_SIGN = 0x93C6;
@@ -1585,7 +1585,7 @@ fn title() void { // 0xC12E
 /// Fills in and shows the battle report (outcome, duel, both fleets).
 var s_outcome: ?sttx.Id = null; // the last report's outcome
 
-fn report(result: E.NavalResult, flag: i32, duel: i32) void { // 0xB633
+fn report(result: E.NavalResult, flag: i32, duel: i32, r: i32, e: i32, sea: u8) void { // 0xB633
     const duel_msg = [4]sttx.Id{ .empty, .the_gods_frown, .neptune_and_mars_smile, .such_commanders };
     var duel_text: sttx.Id = if (duel >= 0 and duel < 4) duel_msg[@intCast(duel)] else .empty;
     if (flag == 8) duel_text = .the_enemy_admiral_flees;
@@ -1608,8 +1608,8 @@ fn report(result: E.NavalResult, flag: i32, duel: i32) void { // 0xB633
     clipBottom(0xC7);
     E.fontSelect(ds.FONT_MAIN);
     var b: E.Text(1024) = .{};
-    var p: u32 = RPT_OUR_FLEET; // our fleet, their fleet and the sea, with the words between
-    while (p < RPT_DUEL) : (p += 2) _ = b.append(E.dsStr(E.dsU16(p)));
+    _ = b.append(C.FLEET_NAMES[@intCast(r)]).append(E.dsStr(E.dsU16(RPT_MET))).append(C.FLEET_NAMES[@intCast(e)])
+        .append(E.dsStr(E.dsU16(RPT_WAVES))).append(C.LOCATION_NAMES[sea]).append(E.dsStr(E.dsU16(RPT_END)));
     _ = b.append(text_import.get_fixed_string(duel_text)).append(if (s_outcome) |o| text_import.get_fixed_string(o) else E.dsStr(E.dsU16(RPT_OUTCOME)));
     E.messageBox(b.z());
 }
@@ -1782,11 +1782,8 @@ pub fn navalBattle(r: i32, e: i32) E.NavalResult {
         }
         result.enemy_gone = true;
     }
-    W16(RPT_OUR_FLEET, U16(ds.FLEET_NAMES + 2 * @as(u32, @intCast(r))));
-    W16(RPT_THEIR_FLEET, U16(ds.FLEET_NAMES + 2 * @as(u32, @intCast(e))));
-    W16(RPT_SEA, U16(ds.PROVINCE_NAMES + 2 * @as(u32, @intCast(enemy_fleet.sea))));
     E.gfxTargetScreen();
-    report(result, flag, duel);
+    report(result, flag, duel, r, e, enemy_fleet.sea);
     E.musicStop();
     G.g_pal = pal;
     clipBottom(0xC7);

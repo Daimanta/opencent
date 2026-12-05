@@ -39,7 +39,7 @@ references every module's declarations. Add new modules to the list in `src/chec
 | `engine.zig` | the facade every game module imports as `E`: re-exports functions of the other modules, shared constants and small types (`Input`, `Dirs`, `MenuStyle`, `NavalResult`, `Text(N)`) |
 | `globals.zig` | all global state: the DGROUP image `s_dg`, the game folder, the language, the game records (`GameState`) |
 | `ds.zig` | DGROUP **addresses** (scalars, tables, strings, menus) and the record **structs** (`province_struct`, `legion_struct`, `fleet_struct`, `enemy_struct`, `commander_struct`) |
-| `constants.zig` | the game's constant **values** (imported as `C`): counts, ids, ranks, limits, colours, the enums of record fields, and read-only tables extracted from the game data (`NEIGHBOURS`, `LOCATION_XY`, `RANK_THRESHOLDS`, ...) |
+| `constants.zig` | the game's constant **values** (imported as `C`): counts, ids, ranks, limits, colours, the enums of record fields, and read-only tables extracted from the game data (`NEIGHBOURS`, `LOCATION_XY`, `RANK_THRESHOLDS`, the name tables ...) |
 | `data.zig` | DGROUP access (`dsU8`/`dsW16`/`dsStr`...), the game records (`get_province` ...), save/load, archives, LZSS, pictures |
 | `text.zig`, `translations/` | translatable texts: `static.zig` (English, defines the ids), `dutch.zig` |
 | `sys.zig` | OS services on the Zig std library (files, env, clock, allocator) |
@@ -84,8 +84,10 @@ references every module's declarations. Add new modules to the list in `src/chec
   language to `Language` in `globals.zig` and a line in `get_fixed_string`.
 - File names (`"coloseum.cbm"`, `"galleys.lzw"` ...) are plain literals in the code and must
   never be translated.
-- Not yet translatable: name tables (provinces, leaders, ranks ...), menu items and titles, and
-  the modules' own messages; they are still read from DGROUP (`E.dsStr`).
+- The name tables (locations, leaders, legions, fleets, ranks, status, morale, courage,
+  difficulty) are string arrays in `constants.zig` (`C.LOCATION_NAMES[loc]` ...), not yet
+  translatable. Menu items and titles and the modules' own messages are still read from DGROUP
+  (`E.dsStr`).
 
 ## Faithfulness rules
 

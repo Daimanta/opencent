@@ -1086,7 +1086,7 @@ fn unitInfo(i: i32) void { // 0xDCA2
         } else {
             const lvl: u32 = @intCast(@divTrunc(@as(i32, u.morale), 25));
             G.g_text_color = E.dsU16(MORALE_COLOURS + 2 * lvl);
-            E.textDraw(tableStr(ds.COURAGE_NAMES, lvl), x0 + 5, 2 * lh + 0x1D);
+            E.textDraw(C.courageName(lvl), x0 + 5, 2 * lh + 0x1D);
         }
         return;
     }
@@ -1480,10 +1480,10 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
     var b: E.Text(700) = .{};
     const commander = data_import.get_commander(s_cmd);
     _ = b.append(tableStr(if (won) VICTORY_TITLE else DEFEAT_TITLE, 0)).append(text_import.get_fixed_string(.the_legionnaires_of)).append(lname).append(text_import.get_fixed_string(.have_met_the_army_of))
-        .append(tableStr(ds.PROVINCE_NAMES, A.home)).append(text_import.get_fixed_string(.on_the_field_of_battle)).append(tableStr(ds.LEADER_NAMES, A.home))
+        .append(C.LOCATION_NAMES[@intCast(A.home)]).append(text_import.get_fixed_string(.on_the_field_of_battle)).append(C.LEADER_NAMES[@intCast(A.home)])
         .append(text_import.get_fixed_string(.s_army_used_the)).append(tableStr(tactic(s_efor, s_etac), 0)).append(text_import.get_fixed_string(.tactic_against_the))
         .append(tableStr(tactic(s_pfor, s_ptac), 0)).append(text_import.get_fixed_string(.of)).append(S_(commander.name_pointer)).append(text_import.get_fixed_string(.and_the_outcome_was))
-        .append(tableStr(if (won) VICTORY_TEXT else DEFEAT_TEXT, 0)).append(lname).append(text_import.get_fixed_string(.vs)).append(tableStr(ds.PROVINCE_NAMES, A.home))
+        .append(tableStr(if (won) VICTORY_TEXT else DEFEAT_TEXT, 0)).append(lname).append(text_import.get_fixed_string(.vs)).append(C.LOCATION_NAMES[@intCast(A.home)])
         .append(text_import.get_fixed_string(.casualties_survivors)); // "\nCasualties\nSurvivors"
     const text = b.z();
     const r = E.textBox(text, E.textWidth(tableStr(DEFEAT_TEXT, 0)), 0, E.SCR_CX, E.SCR_CY);
