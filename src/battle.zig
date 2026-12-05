@@ -533,9 +533,8 @@ fn fight(i: i32) void { // 0xB110
                 setNext(v, A_DIE);
                 generalFalls(t.side);
                 if (t.side == 0) {
-                    var commander = data_import.get_commander(s_cmd);
+                    const commander = data_import.get_commander(s_cmd);
                     commander.set_commander_status(.dead);
-                    data_import.write_commander(s_cmd, commander);
                 }
             }
         } else {
@@ -1440,12 +1439,11 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
             if (u.type == .infantry) ei += men;
         }
     }
-    var legion_strct = data_import.get_legion(legion);
+    const legion_strct = data_import.get_legion(legion);
     const rlost: u32 = @as(u16, @truncate(@as(u32, legion_strct.infantry) +% legion_strct.cavalry -% ri -% rc));
     const rleft = ri + rc;
     legion_strct.cavalry = @truncate(rc);
     legion_strct.infantry = @truncate(ri);
-    data_import.write_legion(legion, legion_strct);
     const elost: u32 = @as(u16, @truncate(@as(u32, A.eleph) -% ei -% ee -% ec +% A.inf +% A.cav));
     const eleft = ei + ec;
     A.cav = @truncate(ec);
@@ -1456,28 +1454,23 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
         const cr = legion_strct.courage;
         legion_strct.courage = if (cr > 0x5E) 0x63 else cr + 5;
         if (loc == A.home) { // rebels go back to work
-            var province = data_import.get_province(loc);
+            const province = data_import.get_province(loc);
             province.manpower = @min(province.population, eleft);
-            data_import.write_province(loc, province);
         }
         const neighbours = C.NEIGHBOURS[@intCast(loc)];
         for (0..C.N_NEIGHBOURS) |k| {
             const nb: i32 = neighbours[k];
             if (nb < C.N_PROVINCES) {
-                var province = data_import.get_province(nb);
+                const province = data_import.get_province(nb);
                 province.morale_base = @intCast(@min(@as(i32, province.morale_base) + 25, 100));
-                data_import.write_province(nb, province);
             }
         }
     } else if (legion_strct.cavalry == 0 and legion_strct.infantry == 0) {
-        data_import.write_legion(legion, legion_strct);
         E.legionDestroy(legion);
-        legion_strct = data_import.get_legion(legion);
     } else {
         const cr: i32 = legion_strct.courage;
         legion_strct.courage = @intCast(@max(cr - 5, 0));
     }
-    data_import.write_legion(legion, legion_strct);
 
     var legname: E.Text(40) = .{};
     _ = legname.append(E.roman(legion_strct.number)).append(legion_strct.get_name());
@@ -1550,7 +1543,7 @@ fn battleFrame(frame: i32) void {
 pub fn landBattle(loc: i32, legion: i32, enemy: i32) i32 {
     var won = false;
     E.musicStop();
-    var legion_strct = data_import.get_legion(legion);
+    const legion_strct = data_import.get_legion(legion);
     s_cmd = legion_strct.commander;
     if (s_cmd >= C.N_COMMANDERS) s_cmd = 0;
     E.dsW16(ds.BATTLES, E.dsU16(ds.BATTLES) +% 1);
@@ -1589,7 +1582,6 @@ pub fn landBattle(loc: i32, legion: i32, enemy: i32) i32 {
     if (A.eleph != 0) {
        legion_strct.met_elephants = 0xFF;
     }
-    data_import.write_legion(legion, legion_strct);
     s_moved = .{ 0, 0 };
     s_idle = .{ 0, 0 };
     if (E.dsU8(ds.MUSIC_ON) == C.NONE) { // fanfare first
@@ -1625,20 +1617,18 @@ pub fn landBattle(loc: i32, legion: i32, enemy: i32) i32 {
     if (!E.intro_vars.g_quit) won = result(loc, legion);
     if (A.home != loc) { // the army's record
         if (enemy != C.REBELS) {
-            var enemy_army = data_import.get_enemy(enemy);
+            const enemy_army = data_import.get_enemy(enemy);
             enemy_army.home = A.home;
             enemy_army.cavalry = A.cav;
             enemy_army.infantry = A.inf;
             enemy_army.active = A.active;
             enemy_army.elephants = A.eleph;
-            data_import.write_enemy(enemy, enemy_army);
         }
     } else if (!won) {
-        var province = data_import.get_province(loc);
+        const province = data_import.get_province(loc);
         province.native_cavalry = A.cav;
         province.elephants = A.eleph;
         province.native_infantry = A.inf;
-        data_import.write_province(loc, province);
     }
     return @intFromBool(won);
 }

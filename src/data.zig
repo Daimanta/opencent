@@ -80,6 +80,7 @@ pub fn dataInit(game_dir: []const u8) bool {
     const copy = @min(image.len, ds.DGROUP_SIZE);
     @memset(&globals.globals.s_dg, 0); // BSS zeroed
     @memcpy(globals.globals.s_dg[0..copy], image[0..copy]);
+    stateFromDgroup();
     return true;
 }
 
@@ -118,58 +119,64 @@ pub fn dsS16(off: u32) i16 {
 
 // ---- typed fields of the game's records ----
 
-pub fn get_province(p: i32) ds.province_struct {
-    const start = ds.PROVINCES +% 32 *% @as(u32, @intCast(p));
-    return @bitCast(globals.globals.s_dg[start..start+32][0..32].*);
+/// The game's records (see globals.GameState): the code reads and changes them in place.
+pub fn get_province(p: i32) *ds.province_struct {
+    return &globals.globals.game.provinces[@intCast(p)];
+}
+pub fn get_commander(c: i32) *ds.commander_struct {
+    return &globals.globals.game.commanders[@intCast(c)];
+}
+pub fn get_legion(l: i32) *ds.legion_struct {
+    return &globals.globals.game.legions[@intCast(l)];
+}
+pub fn get_fleet(f: i32) *ds.fleet_struct {
+    return &globals.globals.game.fleets[@intCast(f)];
+}
+pub fn get_enemy(e: i32) *ds.enemy_struct {
+    return &globals.globals.game.enemies[@intCast(e)];
 }
 
-pub fn write_province(p: i32, province: ds.province_struct) void {
-    const start = ds.PROVINCES +% 32 *% @as(u32, @intCast(p));
-    const bytes: [32]u8 = @bitCast(province);
-    @memcpy(globals.globals.s_dg[start..start+32], &bytes);
+// ---- the records <-> DGROUP (the original's byte layout) ----
+
+/// Bytes of a record in DGROUP (packed structs: their bits, extern structs: their bytes).
+fn recordSize(comptime R: type) usize {
+    return if (comptime isPacked(R)) @bitSizeOf(R) / 8 else @sizeOf(R);
 }
 
-pub fn get_commander(c: i32) ds.commander_struct {
-    const start = ds.COMMANDERS +% 6 *% @as(u32, @intCast(c));
-    return @bitCast(globals.globals.s_dg[start..start+6][0..6].*);
+fn isPacked(comptime R: type) bool {
+    return @typeInfo(R).@"struct".layout == .@"packed";
 }
 
-pub fn write_commander(c: i32, commander: ds.commander_struct) void {
-    const start = ds.COMMANDERS +% 6 *% @as(u32, @intCast(c));
-    const bytes: [6]u8 = @bitCast(commander);
-    @memcpy(globals.globals.s_dg[start..start+6], &bytes);
+/// Copies a table of records between DGROUP at `base` and `records`.
+fn syncTable(comptime R: type, base: u32, records: []R, comptime to_dgroup: bool) void {
+    const n = comptime recordSize(R);
+    for (records, 0..) |*r, i| {
+        const bytes = globals.globals.s_dg[base + n * @as(u32, @intCast(i)) ..][0..n];
+        if (to_dgroup) {
+            bytes.* = if (comptime isPacked(R)) @bitCast(r.*) else std.mem.toBytes(r.*)[0..n].*;
+        } else {
+            r.* = if (comptime isPacked(R)) @bitCast(bytes.*) else std.mem.bytesToValue(R, bytes);
+        }
+    }
 }
 
-pub fn get_legion(l: i32) ds.legion_struct {
-    const start = ds.LEGIONS +% 20 *% @as(u32, @intCast(l));
-    return std.mem.bytesToValue(ds.legion_struct, globals.globals.s_dg[start..start+20]);
+fn syncState(comptime to_dgroup: bool) void {
+    const g = &globals.globals.game;
+    syncTable(ds.province_struct, ds.PROVINCES, &g.provinces, to_dgroup);
+    syncTable(ds.legion_struct, ds.LEGIONS, &g.legions, to_dgroup);
+    syncTable(ds.fleet_struct, ds.FLEETS, &g.fleets, to_dgroup);
+    syncTable(ds.enemy_struct, ds.ENEMIES, &g.enemies, to_dgroup);
+    syncTable(ds.commander_struct, ds.COMMANDERS, &g.commanders, to_dgroup);
 }
 
-pub fn write_legion(l: i32, legion: ds.legion_struct) void {
-    const start = ds.LEGIONS +% 20 *% @as(u32, @intCast(l));
-    @memcpy(globals.globals.s_dg[start..start+20], std.mem.asBytes(&legion));
+/// Reads the game's records from DGROUP.
+pub fn stateFromDgroup() void {
+    syncState(false);
 }
 
-pub fn get_fleet(f: i32) ds.fleet_struct {
-    const start = ds.FLEETS +% 12 *% @as(u32, @intCast(f));
-    return @bitCast(globals.globals.s_dg[start..start+12][0..12].*);
-}
-
-pub fn write_fleet(f: i32, fleet: ds.fleet_struct) void {
-    const start = ds.FLEETS +% 12 *% @as(u32, @intCast(f));
-    const bytes: [12]u8 = @bitCast(fleet);
-    @memcpy(globals.globals.s_dg[start..start+12], &bytes);
-}
-
-pub fn get_enemy(e: i32) ds.enemy_struct {
-    const start = ds.ENEMIES +% 14 *% @as(u32, @intCast(e));
-    return @bitCast(globals.globals.s_dg[start..start+14][0..14].*);
-}
-
-pub fn write_enemy(e: i32, enemy: ds.enemy_struct) void {
-    const start = ds.ENEMIES +% 14 *% @as(u32, @intCast(e));
-    const bytes: [14]u8 = @bitCast(enemy);
-    @memcpy(globals.globals.s_dg[start..start+14], &bytes);
+/// Writes the game's records back into DGROUP.
+pub fn stateToDgroup() void {
+    syncState(true);
 }
 
 /// The difficulty level chosen for one of the games.
@@ -194,6 +201,7 @@ fn saveSize() usize {
 pub fn gameLoadBuffer(b: []const u8) bool { // scatter, root 0x760C; version check 0x7A78
     if (b.len != saveSize() or !std.mem.eql(u8, b[0..ds.SAVE_VERSION_LEN], dsPtr(ds.SAVE_VERSION)[0..ds.SAVE_VERSION_LEN]))
         return false;
+    stateToDgroup(); // the records the save leaves out keep their current values
     var pos: usize = 0;
     var p: u32 = ds.SAVE_TABLE;
     while (dsU16(p + 2) != 0) : (p += 4) {
@@ -201,6 +209,7 @@ pub fn gameLoadBuffer(b: []const u8) bool { // scatter, root 0x760C; version che
         @memcpy(dsMut(dsU16(p))[0..len], b[pos..][0..len]);
         pos += len;
     }
+    stateFromDgroup();
     return true;
 }
 
@@ -218,6 +227,7 @@ pub fn gameSaveFile(name: []const u8) bool { // gather, root 0x75C7
     const p = join(&path, &.{ dataDir(), "/", name });
     const f = sys.create(p) orelse return false;
     defer sys.close(f);
+    stateToDgroup(); // the records in the original's byte layout
     var t: u32 = ds.SAVE_TABLE;
     var ok = true;
     while (dsU16(t + 2) != 0) : (t += 4) ok = sys.write(f, dsPtr(dsU16(t))[0..dsU16(t + 2)]) and ok;

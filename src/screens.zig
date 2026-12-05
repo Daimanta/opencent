@@ -340,7 +340,7 @@ fn plunder(p: i32, menu: u32) void {
     }
     E.dsW16(menu + ds.MENU_MODE, 0); // 0x5623: title mode
     if (E.yesNo(text_import.get_fixed_string(.are_you_sure))) {
-        var province = data_import.get_province(p);
+        const province = data_import.get_province(p);
 
         if (province.get_province_status() == .occupied) {
             E.dsW8(ds.POPULARITY, E.dsU8(ds.POPULARITY) >> 1);
@@ -349,7 +349,6 @@ fn plunder(p: i32, menu: u32) void {
             E.dsW8(ds.POPULARITY, E.dsU8(ds.POPULARITY) >> 2);
             province.unrest = @truncate(@min(@as(i32, province.unrest), 25) * 4);
         }
-        data_import.write_province(p, province);
 
         const w = province.treasure;
         E.dsW16(ds.TALENTS, E.dsU16(ds.TALENTS) +% w);
@@ -362,7 +361,6 @@ fn plunder(p: i32, menu: u32) void {
         } else {
             province.prosperity = province.prosperity >> 1;
             province.treasure = 0;
-            data_import.write_province(p, province);
             var b: E.Text(160) = .{};
             E.messageBox(b.append(text_import.get_fixed_string(.you_plunder_the_province_for)).d(w).append(text_import.get_fixed_string(.talents_the_natives_are)).z());
         }
@@ -386,11 +384,10 @@ fn tributeChoice(menu: u32, cur: C.Tribute) ?C.Tribute {
 
 /// Sets the tribute level of one province.
 fn tribute(p: i32) void {
-    var province = data_import.get_province(p);
+    const province = data_import.get_province(p);
     const tribute_choice = tributeChoice(M_TRIBUTE, province.get_tribute());
     if (tribute_choice != null) {
         province.set_tribute(tribute_choice.?);
-        data_import.write_province(p, province);
     }
 }
 
@@ -400,11 +397,10 @@ fn tributePolicy() void {
     E.dsW8(ds.TRIBUTE_POLICY, @intFromEnum(t));
     var p: i32 = 0;
     while (p < C.N_PROVINCES) : (p += 1) {
-        var province = data_import.get_province(p);
+        const province = data_import.get_province(p);
         if (province.get_province_status() != .free) {
             province.set_tribute(t);
         }
-        data_import.write_province(p, province);
     }
 }
 
@@ -417,7 +413,7 @@ fn provincialGames(p: i32) void {
         E.messageBox(E.dsStr(E.dsU16(NO_GAMES_MONEY)));
         return;
     }
-    var province = data_import.get_province(p);
+    const province = data_import.get_province(p);
 
     var unrest: i32 = province.unrest;
     E.menuDraw(M, .panel);
@@ -439,7 +435,6 @@ fn provincialGames(p: i32) void {
     E.messageBox(E.dsStr(E.dsU16(GAMES_STAGED)));
 
     province.unrest = @intCast(@max(unrest, 1));
-    data_import.write_province(p, province);
     E.dsW16(ds.GAMES_HELD, E.dsU16(ds.GAMES_HELD) +% 1);
     if (@as(i8, @bitCast(E.dsU8(ds.GAMES_CHANCE_GOV))) > C.GAMES_CHANCE_MIN)
         E.dsW8(ds.GAMES_CHANCE_GOV, C.GAMES_CHANCE_MIN); // governors ask again later

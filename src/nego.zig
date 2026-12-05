@@ -90,10 +90,9 @@ fn tableStr(table: u32, i: u32) []const u8 {
 fn removeHomeFleets(q: i32) void {
     var f: i32 = C.FIRST_ENEMY_FLEET;
     while (f < C.N_FLEETS) : (f += 1) {
-        var fleet = data_import.get_fleet(f);
+        const fleet = data_import.get_fleet(f);
         if (fleet.home == q) {
             fleet.set_status(.none);
-            data_import.write_fleet(f, fleet);
         }
     }
 }
@@ -446,11 +445,10 @@ fn cleopatraNight() void { // 0x63D4
 /// A province has been won (r != 0): it becomes Occupied, with the general tribute policy.
 fn conquered(q: i32, r: i32) bool {
     if (r != 0) {
-        var province = data_import.get_province(q);
+        const province = data_import.get_province(q);
         province.status = @intFromEnum(C.ProvinceStatus.occupied);
         province.years = 0;
         province.tribute = E.dsU8(ds.TRIBUTE_POLICY);
-        data_import.write_province(q, province);
     }
     return r != 0;
 }
@@ -490,7 +488,7 @@ fn answersMenu(answers: u32, st: i32) [N_ANSWERS]u8 {
 /// won.
 pub fn provinceEnter(i: i32, q: i32) bool {
     E.uiWaitRelease();
-    var province = data_import.get_province(q);
+    const province = data_import.get_province(q);
     const legion = data_import.get_legion(i);
     if (province.revolt != 0) { // in revolt: straight to battle
         var b: E.Text(256) = .{};
@@ -549,7 +547,6 @@ pub fn provinceEnter(i: i32, q: i32) bool {
             const mp = @as(u32, province.manpower) + province.native_cavalry + province.native_infantry; // their army joins
             const pop: u32 = province.population;
             province.manpower = @truncate(@min(mp, pop));
-            data_import.write_province(q, province);
             leaderSays(&t, TALK_ALLIANCE);
             if (q != C.AEGYPTUS) {
                 blank(1);
