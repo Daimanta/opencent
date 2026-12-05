@@ -9,6 +9,7 @@ const E = @import("engine.zig");
 const T = @import("types.zig");
 const sys = @import("sys.zig");
 const data = @import("data.zig");
+const C = @import("constants.zig");
 
 // ===================================================================== OPL2
 // register bases: + operator offset (0x20-0x95, 0xE0) or + channel (0xA0-0xC8)
@@ -481,8 +482,7 @@ pub fn musicInit(sample_rate: i32) bool {
 /// Archive number -> base name, MCGA variants (root 0x0F79, name table DS:0x29E).
 const ARC_NAMES = [_][]const u8{ "MRACE", "BATLVGA", "BATL", "CENT", "MINIT", "MMAP", "MGLAD", "MNEGO", "MNAVAL", "NAVL" };
 
-const SONGS = 0x3EF0; // {u16 name, u16 archive number} per song
-const N_SONGS = 17;
+const N_SONGS = C.SONGS.len;
 const NO_SONG = 0xFF;
 var s_current: i32 = NO_SONG; // DS:0x3EEE
 
@@ -491,8 +491,8 @@ pub fn musicPlay(id: i32) void { // root 0x5D4D: no restart if already current
     if (id < 0 or id >= N_SONGS or drv == null or id == s_current) return;
     s_current = id;
     const uid: u32 = @intCast(id);
-    const name = data.dsStr(data.dsU16(SONGS + 4 * uid));
-    const arcno = data.dsU16(SONGS + 2 + 4 * uid);
+    const name = C.SONGS[uid].name;
+    const arcno = C.SONGS[uid].archive;
     var member: [32]u8 = undefined;
     const m = data.join(&member, &.{ name, ".lzw" }); // + ".lzw" (DS:0x3F44)
     var a: T.Archive = undefined;

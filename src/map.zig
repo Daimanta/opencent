@@ -14,7 +14,6 @@ const G = E.gfx_vars;
 const YEAR_ZERO = 0x113; // 275: the year shown is 275 - TURNS BC, then AD
 const REGION_ROWS = 0x3A96; // 200 row pointers to RLE (id, run) pairs, root 0x6C8B
 const REGION_JOKE = 0xFE; // region id that shows the joke at GAUL_JOKE
-const GAUL_JOKE = 0x57BC; // u16 pointer to the "Gaul was divided..." text
 const SEEDS = 0x3C52; // 27 flood-fill seeds on the province outlines
 const RECT_END = 0x3C42; // "End Turn" button {x0,y0,x1,y1}
 const RECT_YEAR = 0x3C4A; // year box
@@ -145,7 +144,7 @@ pub fn provinceAt(x: i32, y: i32) i32 {
         if (x < pos) break;
     }
     if (id == REGION_JOKE) {
-        E.messageBox(E.dsStr(E.dsU16(GAUL_JOKE)));
+        E.messageBox(text_import.get_fixed_string(.gaul_was_divided));
         id = C.NONE;
     }
     return id;

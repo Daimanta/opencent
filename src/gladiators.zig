@@ -27,12 +27,6 @@ const ARENA_LINES = 0x7BDA; // {colour, y} per line of the arena background
 const ARENA_LINES_END = 0x7C1A;
 const ARENA_PROPS = 0x7C1E; // {x, y, frame}
 const ARENA_PROPS_END = 0x7C72;
-const LEVEL_NAMES = 0x7C6E; // string pointers: "Trainee", ...
-const CAT_NAMES = 0x7C76; // "Fat", ...
-const PRICE_TAIL = 0x7C7E; // " (20 Talents)"
-const TRAIN_ITEMS = 0x7C80; // M_TRAIN items
-const PLAYER_SETS = 0x7BCC; // string pointers by kind: "rman", "rwimp"
-const FOE_SETS = 0x7BD0; // "lman", "lwimp", "lcatN"
 const THUMB_UP_RECT = 0x7EC0; // s16 x0, y0, x1, y1
 const THUMB_DOWN_RECT = 0x7EC8;
 const PLAYER_GROUND = 0x7ED0; // u8 by kind
@@ -60,8 +54,7 @@ const T_BORED = 0xD8; // the crowd gets bored
 const X_MIN = 0x1E; // fighters stay between these
 const X_MAX = 0x122;
 const M_TRAIN = 0x7CB0;
-const SCRATCH = 0xF800; // menu item texts (the original builds them on its stack)
-const ITEM_TEXT_SIZE = 0x19;
+const ITEM_TEXT_SIZE = 48; // a training item: level and price
 const HEALTH_COLOR = 0x36;
 const SONG_FANFARE = 4;
 const SONG_SELECT = 7;
@@ -150,7 +143,7 @@ fn card(slot: i32, g: i32, mine: bool) void { // 0xB71C
     const y = @divTrunc(slot, 3) * 100 + 0x57;
     const x = @rem(slot, 3) * 0x6A + 0x38;
     var name: E.Text(48) = .{};
-    _ = name.append(E.dsStr(glad(g).name_pointer));
+    _ = name.append(C.GLADIATOR_NAMES[@intCast(g)]);
     if (glad(g).style != STYLE_CAT and glad(g).number != 1) _ = name.append(E.roman(glad(g).number));
     E.textDrawCentered(name.z(), x, y - 0x50);
     if (glad(g).won != 0) {
@@ -205,15 +198,15 @@ fn pick(list: *[N_OFFERS]u8) i32 { // 0xB50A
     }
     E.uiWaitRelease();
     const cat = glad(g).style == STYLE_CAT;
-    var tail: E.Text(14) = .{};
-    _ = tail.append(E.dsStr(E.dsU16(PRICE_TAIL))); // " (20 Talents)"
-    const names: u32 = if (cat) CAT_NAMES else LEVEL_NAMES;
+    var tail: E.Text(32) = .{};
+    _ = tail.append(text_import.get_fixed_string(.n_20_talents)); // " (20 Talents)"
+    const digit = std.mem.indexOfAny(u8, tail.buf[0..tail.len], "0123456789"); // the tens of the price
+    const names = if (cat) &C.CAT_LEVEL_NAMES else &C.GLADIATOR_LEVEL_NAMES;
     var i: u32 = 0;
     while (i < N_LEVELS) : (i += 1) {
-        tail.buf[2] = @intCast('1' + i);
-        const buf = E.dsMut(SCRATCH + ITEM_TEXT_SIZE * i)[0..ITEM_TEXT_SIZE];
-        _ = E.join(buf, &.{ E.dsStr(E.dsU16(names + 2 * i)), tail.buf[0..tail.len] });
-        E.dsW16(TRAIN_ITEMS + ds.MITEM_SIZE * i, @intCast(SCRATCH + ITEM_TEXT_SIZE * i));
+        if (digit) |d| tail.buf[d] = @intCast('1' + i);
+        var buf: [ITEM_TEXT_SIZE]u8 = undefined;
+        E.menuSetText(M_TRAIN, @intCast(i), E.join(&buf, &.{ text_import.get_fixed_string(names[i]), tail.buf[0..tail.len] }));
     }
     E.menuDraw(M_TRAIN, .panel);
     while (true) {
@@ -726,8 +719,8 @@ pub fn gladiatorShow() void { // ovl3 0xB110
     card(5, me, true);
     card(3, foe, false);
     E.spritesFree(&s_show);
-    const p_ok = E.spritesLoad(&s_pset, &a, E.dsStr(E.dsU16(PLAYER_SETS + 2 * @as(u32, glad(me).kind)))); // rman/rwimp
-    const o_ok = E.spritesLoad(&s_oset, &a, E.dsStr(E.dsU16(FOE_SETS + 2 * @as(u32, glad(foe).kind)))); // lman/lwimp/lcatN
+    const p_ok = E.spritesLoad(&s_pset, &a, C.GLADIATOR_PLAYER_SETS[glad(me).kind]); // rman/rwimp
+    const o_ok = E.spritesLoad(&s_oset, &a, C.GLADIATOR_FOE_SETS[glad(foe).kind]); // lman/lwimp/lcatN
     E.arcClose(&a);
     E.musicPlay(SONG_FANFARE);
     E.messageBox(text_import.get_fixed_string(.blank_before_fight));

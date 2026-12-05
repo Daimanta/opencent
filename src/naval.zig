@@ -131,11 +131,6 @@ const ROMAN_SHIP = 1;
 const HULL_BY_TYPE = 0x8EE2; // u8 hull strength by ship type
 const ENEMY_COURAGE_BONUS = 0x8EE6; // u8 by naval difficulty
 const ROMAN_COURAGE_BONUS = 0x8EEA;
-// the battle report: <our fleet> RPT_MET <their fleet> RPT_WAVES <sea> RPT_END <duel> <outcome>
-const RPT_MET = 0x9398; // u16 string pointer: " met the "
-const RPT_WAVES = 0x939C; // " on the gently\nrolling waves of "
-const RPT_END = 0x93A0; // ".\n\n"
-const RPT_OUTCOME = 0x93A4; // the outcome's string pointer before the first report
 const BEARING_TURN = 0x93A6; // s8 tables of the enemy's steering by heading
 const HEAD_DX_SIGN = 0x93B6;
 const HEAD_DY_SIGN = 0x93C6;
@@ -152,21 +147,12 @@ const GRAPPLE_DX_R = 0x9654;
 const GRAPPLE_DY_R = 0x9684;
 const PROBE_DX = 0x96B4; // s8 x 8: hull test points
 const PROBE_DY = 0x96BC;
-const MSG_ROME_SINKS_IT = 0x96C4; // string pointers: the sinking message
-const MSG_THEY_SINK_IT = 0x96C6;
-const MSG_ENEMY_SUNK = 0x96C8;
-const MSG_ROME_SUNK = 0x96CA;
-const MSG_BOTH_SUNK = 0x96CC;
-const SINK_MSG_1 = 0x96CE; // the three parts shown
-const SINK_MSG_2 = 0x96D0;
-const SINK_MSG_3 = 0x96D2;
 const SONG_BY_SETTING = 0x9704; // u8 song by speed setting
 const COLLIDE_SIZES = 0x9714; // u8 x 5: parts of collide.lzw
 const START_X1 = 0x971A; // s16 start positions of ships 1 and 0
 const START_Y1 = 0x971C;
 const START_X0 = 0x971E;
 const START_Y0 = 0x9720;
-const FLAGSHIP_NAMES = 0x9722; // u16 string pointer by ship type
 const FLAGSHIP_KEYS = 0x9728; // u8 hotkey by ship type
 const FLAGSHIP_ITEMS = 0x972C; // M_FLAGSHIP items
 const M_FLAGSHIP = 0x9750; // choose the flag ship
@@ -174,13 +160,11 @@ const SEA_DAC_A = 0x9762; // u16 x 6: DAC entries cycled for the sea
 const SEA_DAC_B = 0x976E; // u16 x 5
 const SEA_RGB_A = 0x9778; // {u16 r, g, b} x 6
 const SEA_RGB_B = 0x979C; // {u16 r, g, b} x 5
-const SHIP_SETS = 0x980C; // string pointers by ship type
 const SEA_PHASE_A = 0x9816;
 const SEA_PHASE_B = 0x9817;
 const SPEED_BY_SETTING = 0x9818; // u8 [type][setting], 5 per type
 const TURN_TICKS = 0x9828; // u8 by type
 const ROW_TICKS = 0x982C; // u8 by type
-const SETTING_NAMES = 0x9870; // string pointers by speed setting
 const SINE = 0x987A; // s16 x 16 by direction
 const COSINE = 0x989A;
 const STONE_DAMAGE = 0x98C0; // s8 by difficulty: to the enemy (+0) / to us (+4)
@@ -195,7 +179,6 @@ const SMOKE_LEN = 0x9926;
 const EDGE_HEADINGS = 0x9928; // s8 {top/left, ...} headings leaving the sea
 const HULL_BOXES = 0x9932; // s16 x 4 by type: hull rectangle
 const SINK_FRAMES = 0x994A; // s16 by type
-const SINK_SET_NAME = 0x9950; // string pointer
 const SINK_SET_LETTER = 0x9952; // u8 by type
 const SINK_DX = 0x9958; // s8 by heading
 const SINK_DY = 0x9968;
@@ -503,7 +486,7 @@ fn hud() void { // 0xC745
         num(U16(CREW(0)), 0x90, 0xC1, true);
     } else {
         W8(SHOW_SHIPS, U8(SHOW_SHIPS) - 1);
-        E.textDrawCentered(E.dsStr(E.dsU16(idx(SETTING_NAMES, 2 * S8(SET(1))))), E.SCR_CX, 0xC1);
+        E.textDrawCentered(text_import.get_fixed_string(C.NAVAL_SETTING_NAMES[@intCast(S8(SET(1)))]), E.SCR_CX, 0xC1);
     }
     clipBottom(0xB9);
 }
@@ -984,10 +967,15 @@ fn wait0(ticks: u32) void {
     while (E.timerElapsed(0) < ticks and !E.intro_vars.g_quit) _ = E.sysFrame();
 }
 
-/// The sinking message: three string pointers joined.
-fn sinkMessage() void {
+/// The end of the sinking message (DS:0x96D2): set when a crew is beaten, and kept from the last
+/// boarding when neither is (as in the original).
+var s_sink_end: ?sttx.Id = null;
+
+/// The sinking message: who boarded, the fight, and how it ended.
+fn sinkMessage(first: sttx.Id) void {
     var b: E.Text(400) = .{};
-    _ = b.append(E.dsStr(E.dsU16(SINK_MSG_1))).append(E.dsStr(E.dsU16(SINK_MSG_2))).append(E.dsStr(E.dsU16(SINK_MSG_3)));
+    _ = b.append(text_import.get_fixed_string(first)).append(text_import.get_fixed_string(.after_fierce_combat_aboard_both))
+        .append(if (s_sink_end) |t| text_import.get_fixed_string(t) else "");
     E.messageBox(b.z());
 }
 
@@ -1026,17 +1014,16 @@ fn boarding(who: i32) void {
     }
     if (U16(CREW(0)) == 0) {
         W8(HULL(0), 0);
-        W16(SINK_MSG_3, U16(MSG_ROME_SUNK));
+        s_sink_end = .your_axemen_chop_gaping_holes;
     }
     if (U16(CREW(1)) == 0) {
         W8(HULL(1), 0);
-        W16(SINK_MSG_3, U16(if (U8(HULL(0)) != 0) MSG_ENEMY_SUNK else MSG_BOTH_SUNK));
+        s_sink_end = if (U8(HULL(0)) != 0) .the_last_of_your_men else .they_are_each_too_damaged;
     }
     E.gfxSaveRect(0, 0, E.SCR_W - 1, E.SCR_H - 1);
     endBuffering();
     E.fontSelect(ds.FONT_MAIN);
-    W16(SINK_MSG_1, U16(if (who & 2 != 0) MSG_ROME_SINKS_IT else MSG_THEY_SINK_IT));
-    sinkMessage();
+    sinkMessage(if (who & 2 != 0) .your_sailors_cheer_lustily_as else .the_enemy_swarms_across_the);
     E.fontSelect(FONT_HUD);
 }
 
@@ -1340,7 +1327,7 @@ fn sinking(di: i32) void { // 0xD636
     var have = [2]bool{ false, false };
     var done = [2]bool{ false, false };
     var name: E.Text(8) = .{};
-    _ = name.append(E.dsStr(E.dsU16(SINK_SET_NAME)));
+    _ = name.append(C.NAVAL_SINK_SET);
     s_sink = .{ NO_SET, NO_SET };
     s_sink_shared = false;
     if (di & 1 != 0) {
@@ -1418,7 +1405,7 @@ fn chooseShip(r: i32) i32 { // 0xC29D
         if (rfleet.get_ship_number(@intCast(t)) == 0) continue;
         list[n] = t;
         const ut: u32 = @intCast(t);
-        W16(FLAGSHIP_ITEMS + ds.MITEM_SIZE * n, U16(FLAGSHIP_NAMES + 2 * ut));
+        E.menuSetText(M_FLAGSHIP, @intCast(n), text_import.get_fixed_string(C.FLAGSHIP_NAMES[ut]));
         W8(FLAGSHIP_ITEMS + ds.MITEM_KEY + ds.MITEM_SIZE * n, U8(FLAGSHIP_KEYS + ut));
         n += 1;
     }
@@ -1508,9 +1495,9 @@ fn loadAll() bool { // 0xBF79
     E.gfxCopyBg(0, 0, E.SCR_W - 1, E.SCR_H - 1);
     ok = E.spritesLoad(&s_bombs, &a, "bombs") and ok;
     ok = E.spritesLoad(&s_smok, &a, "smok") and ok;
-    ok = E.spritesLoad(&s_ship[0], &a, E.dsStr(E.dsU16(SHIP_SETS + 2 * @as(u32, @intCast(U8(TYPE(0))))))) and ok;
+    ok = E.spritesLoad(&s_ship[0], &a, C.NAVAL_SHIP_SETS[@intCast(U8(TYPE(0)))]) and ok;
     if (U8(TYPE(1)) != U8(TYPE(0))) {
-        ok = E.spritesLoad(&s_ship[1], &a, E.dsStr(E.dsU16(SHIP_SETS + 2 * @as(u32, @intCast(U8(TYPE(1))))))) and ok;
+        ok = E.spritesLoad(&s_ship[1], &a, C.NAVAL_SHIP_SETS[@intCast(U8(TYPE(1)))]) and ok;
     } else {
         s_ship[1] = s_ship[0];
         s_ship_shared = true;
@@ -1609,9 +1596,9 @@ fn report(result: E.NavalResult, flag: i32, duel: i32, r: i32, e: i32, sea: u8) 
     clipBottom(0xC7);
     E.fontSelect(ds.FONT_MAIN);
     var b: E.Text(1024) = .{};
-    _ = b.append(C.FLEET_NAMES[@intCast(r)]).append(E.dsStr(E.dsU16(RPT_MET))).append(C.FLEET_NAMES[@intCast(e)])
-        .append(E.dsStr(E.dsU16(RPT_WAVES))).append(C.LOCATION_NAMES[sea]).append(E.dsStr(E.dsU16(RPT_END)));
-    _ = b.append(text_import.get_fixed_string(duel_text)).append(if (s_outcome) |o| text_import.get_fixed_string(o) else E.dsStr(E.dsU16(RPT_OUTCOME)));
+    _ = b.append(C.FLEET_NAMES[@intCast(r)]).append(text_import.get_fixed_string(.met_the)).append(C.FLEET_NAMES[@intCast(e)])
+        .append(text_import.get_fixed_string(.on_the_gently_rolling_waves)).append(C.LOCATION_NAMES[sea]).append(text_import.get_fixed_string(.period_newlines));
+    _ = b.append(text_import.get_fixed_string(duel_text)).append(if (s_outcome) |o| text_import.get_fixed_string(o) else "");
     E.messageBox(b.z());
 }
 

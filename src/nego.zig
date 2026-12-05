@@ -25,18 +25,11 @@ const NEED_RANK = 0x4092; // u8 per province: rank and popularity for a friendly
 const NEED_POPULARITY = 0x40AE;
 const TRIBUTE_ASKED = 0x40CA; // u8 per province: tribute they want
 const ANSWER_TYPE = 0x40E6; // u8 per answer code: AT_x
-const ANSWER_LABELS = 0x4028; // string pointer per answer type
 const ANSWER_KEYS = 0x404A; // u8 hotkey per answer type
 const ANSWER_STEP = 0x4124; // u8 per answer code: column in the reply table
 const ANSWERS = 0x42EC; // u16 per province: answer codes, 3 per state
 const REPLY_STRIDE = 0x4322; // u8 per province
 const REPLIES = 0x455A; // u16 per province: next state table
-const OUR_LINES = 0x4C92; // string pointer per answer code
-const REVOLT_MSG_1 = 0x4ECE; // string pointers: " attacks the rebels of " ...
-const REVOLT_MSG_2 = 0x4ED2;
-const WEALTH_WORDS = 0x5F52; // "small", "unremarkable", "immense", "legendary"
-const ARMY_WORDS = 0x5F5A; // "insignificant", "ordinary", "strong", "huge"
-const COURAGE_WORDS = 0x5F62; // "tendency to panic", ...
 const LOVE_X = 0x3C26; // u8 x positions of the love1 animation
 const AT_WITHDRAW = 0; // answer types; 14-16 offer tribute
 const AT_WAR = 1;
@@ -83,10 +76,7 @@ const T_LONG_PAUSE = 0x90;
 fn provName(p: i32) []const u8 {
     return C.LOCATION_NAMES[@intCast(p)];
 }
-/// u16 string pointer number i of a table at DS:table.
-fn tableStr(table: u32, i: u32) []const u8 {
-    return E.dsStr(E.dsU16(table + 2 * i));
-}
+
 /// The fleets of the enemy that came from province q disappear (root 0x541D).
 fn removeHomeFleets(q: i32) void {
     var f: i32 = C.FIRST_ENEMY_FLEET;
@@ -273,9 +263,9 @@ fn scoutReport(p: i32, a: *const E.Archive) void {
     const army = (3 * @as(u32, province.native_cavalry) + province.native_infantry) / 2500;
     var b: E.Text(400) = .{};
     _ = b.append(text_import.get_fixed_string(.the_wealth_of)).append(provName(p)).append(text_import.get_fixed_string(.is))
-        .append(tableStr(WEALTH_WORDS, @min(province.treasure / 40, 3)))
-        .append(text_import.get_fixed_string(.the_army_is)).append(tableStr(ARMY_WORDS, @min(army, 3))).append(text_import.get_fixed_string(.and_the_soldiers_are_known))
-        .append(tableStr(COURAGE_WORDS, province.courage / C.LEVEL_STEP));
+        .append(text_import.get_fixed_string(C.WEALTH_WORDS[@min(province.treasure / 40, 3)]))
+        .append(text_import.get_fixed_string(.the_army_is)).append(text_import.get_fixed_string(C.ARMY_WORDS[@min(army, 3)])).append(text_import.get_fixed_string(.and_the_soldiers_are_known))
+        .append(text_import.get_fixed_string(C.COURAGE_WORDS[@min(province.courage / C.LEVEL_STEP, C.COURAGE_WORDS.len - 1)]));
     say(b.z(), 0, 0); // "The wealth of X is ..., the army is ..."
     prompt();
     blank(2);
@@ -470,7 +460,7 @@ fn answersMenu(answers: u32, st: i32) [N_ANSWERS]u8 {
         if (cd.* == NO_ANSWER) E.dsW8(M_TALK + ds.MENU_COUNT, N_ANSWERS - 1);
         const ty: u32 = E.dsU8(ANSWER_TYPE + @as(u32, cd.*));
         const item = TALK_ITEMS + ds.MITEM_SIZE * @as(u32, @intCast(k));
-        E.dsW16(item + ds.MITEM_TEXT, E.dsU16(ANSWER_LABELS + 2 * ty));
+        if (ty < C.ANSWER_LABELS.len) E.menuSetText(M_TALK, @intCast(k), text_import.get_fixed_string(C.ANSWER_LABELS[ty])); // not for NO_ANSWER (not shown)
         E.dsW8(item + ds.MITEM_KEY, E.dsU8(ANSWER_KEYS + ty));
     }
     E.gfxTargetBg(); // the answer tabs
@@ -494,7 +484,7 @@ pub fn provinceEnter(i: i32, q: i32) bool {
     if (province.revolt != 0) { // in revolt: straight to battle
         var b: E.Text(256) = .{};
         _ = b.append(E.roman(legion.number)).append(legion.get_name())
-            .append(E.dsStr(E.dsU16(REVOLT_MSG_1))).append(provName(q)).append(E.dsStr(E.dsU16(REVOLT_MSG_2)));
+            .append(text_import.get_fixed_string(.arrives_in)).append(provName(q)).append(text_import.get_fixed_string(.to_quell_the_rebellion_and));
         E.messageBox(b.z());
         const r = conquered(q, E.battleLand(q, i, C.REBELS));
         if (r) removeHomeFleets(q);
@@ -524,7 +514,7 @@ pub fn provinceEnter(i: i32, q: i32) bool {
         if (E.intro_vars.g_quit) break;
         const cd: u32 = code[@intCast(r)];
         const ty: i32 = E.dsU8(ANSWER_TYPE + cd);
-        say(tableStr(OUR_LINES, cd), E.COL_ROMAN, '"'); // what we answer
+        say(text_import.get_fixed_string(C.OUR_LINES[cd]), E.COL_ROMAN, '"'); // what we answer
         if (ty <= AT_WAR) {
             if (ty == AT_WITHDRAW) {
                 delay(T_PAUSE);

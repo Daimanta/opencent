@@ -15,18 +15,7 @@ const text_import = @import("text.zig");
 const data_import = @import("data.zig");
 const sttx = @import("translations/static.zig");
 
-const ROMAN_HUNDREDS = 0x4F82; // string pointers for Roman numerals
-const ROMAN_TENS = 0x4F6E;
-const ROMAN_ONES = 0x4F5A;
 const ROMAN_MAX = 999;
-// revolts (root 0x0D13): message parts, string pointers
-const MSG_REBELLION_IN = 0x1B4; // "A Rebellion in "
-const MSG_REBELLION_END = 0x1B8; // "!!\n"
-const MSG_MEETS_REBELS = 0x1BE; // " meets the rebel army on the field of battle."
-const MSG_REBELS_IN = 0x1C0; // "Rebellious citizens in "
-const MSG_LOST_PROVINCE = 0x1C4; // "throw off the Roman yoke! You have lost a province."
-const MSG_REVOLT_IN = 0x1C6; // "The Revolt in "
-const MSG_FAILS = 0x1CA; // " Fails!"
 // enemies (root 0x4C44, 0x4DD5, 0x4E4D)
 const INVASION_CHANCE = 0x3D9C; // u8 % per year, +10 a year up to 50, reset to 10
 const RISING_CHANCE = 0x3D52; // u8 % that a free province rises, by owned / 5
@@ -35,26 +24,13 @@ const GREAT_ENEMY_LOC = 0x3D58; // u8 where each great enemy appears
 const GREAT_ENEMY_HOME = 0x3D60; // u8 its home province
 const N_GREAT_ENEMIES = 7;
 const FIRST_RISING = 7; // enemy armies 7-10 are risings of free provinces
-const MSG_ARMY_FROM = 0x3D7A; // "An army from " ... " invades " ... " meets the enemy on the "
-const MSG_INVADES = 0x3D7E;
-const MSG_NEWLINE = 0x3D82;
-const MSG_MEETS_ENEMY = 0x3D88;
-const MSG_FIELD = 0x3D8C; // "field of battle."
-const MSG_WAVES = 0x3D8E; // "rolling waves of destiny."
 // random events (root 0x1E96)
 const EVENTS = 0x0F02; // {u8 kind (0 once, 1 repeatable), s8 prestige, s8 talents} x 19
-const EVENT_TEXTS = 0x0F48; // string pointers
 const EV_STORM_AT_SEA = 0;
 const EV_STORM_ANCHOR = 1;
 const EV_PROMOTION = 2;
 const EV_DISEASE = 3;
 const EVENT_CHANCE = 20; // % per year
-const MSG_STORMS = 0x0F3C; // "Storms rage across Mare Nostrum!!  The navy "
-const MSG_SHIPS_LOST = 0x0F3E; // " ships are lost."
-const MSG_CAUGHT = 0x0F40; // "is caught at sea!  "
-const MSG_AT_ANCHOR = 0x0F42; // "rides at anchor but "
-const MSG_DISEASE = 0x0F44; // "A mysterious disease decimates your legion in "
-const MSG_TENTH_MAN = 0x0F46;
 const STORM_SEA_END = 0x22; // storms hit fleets in seas 27-33
 const TALENTS_HALF = -128; // event talents: lose half this year's tribute
 const TALENTS_ALL = 127; // ... or all of it
@@ -74,10 +50,6 @@ inline fn s8(v: u8) i32 {
 /// Name of province p.
 fn provName(p: i32) []const u8 {
     return C.LOCATION_NAMES[@intCast(p)];
-}
-/// The string a DGROUP string pointer points to.
-fn strAt(ptr_off: u32) []const u8 {
-    return E.dsStr(E.dsU16(ptr_off));
 }
 
 /// min(v + d, cap) (root 0x04FA).
@@ -118,8 +90,7 @@ var s_roman: E.Text(24) = .{}; // DS:0xC072
 pub fn roman(n: u32) []const u8 { // root 0x675C -> DS:0xC072
     s_roman = .{};
     if (n > ROMAN_MAX) return s_roman.append(text_import.get_fixed_string(.oops)).z();
-    return s_roman.append(strAt(ROMAN_HUNDREDS + 2 * (n / 100))).append(strAt(ROMAN_TENS + 2 * (n / 10 % 10)))
-        .append(strAt(ROMAN_ONES + 2 * (n % 10))).z();
+    return s_roman.append(C.ROMAN_HUNDREDS[n / 100]).append(C.ROMAN_TENS[n / 10 % 10]).append(C.ROMAN_ONES[n % 10]).z();
 }
 
 /// Distance of a location to Rome (provinces and seas have separate tables).
@@ -195,7 +166,7 @@ pub fn assignCommander(i: i32) void { // root 0x4731
     legion.commander = chosen;
     commander.set_commander_status(.serving);
     var b: E.Text(160) = .{};
-    _ = b.append(E.dsStr(commander.name_pointer)).append(text_import.get_fixed_string(.is_assigned_to_command))
+    _ = b.append(C.COMMANDER_NAMES[@intCast(chosen)]).append(text_import.get_fixed_string(.is_assigned_to_command))
         .append(roman(legion.number)).append(legion.get_name());
     E.messageBox(b.z());
 }
@@ -309,8 +280,8 @@ fn revolt(p: i32) void {
         const legion = data_import.get_legion(i);
         if (legion.location != p) continue;
         var b: E.Text(256) = .{};
-        _ = b.append(strAt(MSG_REBELLION_IN)).append(provName(p)).append(strAt(MSG_REBELLION_END))
-            .append(roman(legion.number)).append(legion.get_name()).append(strAt(MSG_MEETS_REBELS));
+        _ = b.append(text_import.get_fixed_string(.a_rebellion_in)).append(provName(p)).append(text_import.get_fixed_string(.exclaim_newline))
+            .append(roman(legion.number)).append(legion.get_name()).append(text_import.get_fixed_string(.meets_the_rebel_army_on));
         E.messageBox(b.z()); // "A Rebellion in ...!!"
         if (battleLand(p, i, C.REBELS) != 0) {
             province.set_province_status(.occupied);
@@ -323,10 +294,10 @@ fn revolt(p: i32) void {
     }
     var b: E.Text(256) = .{};
     if (province.revolt == 0) {
-        _ = b.append(strAt(MSG_REVOLT_IN)).append(provName(p)).append(strAt(MSG_FAILS));
+        _ = b.append(text_import.get_fixed_string(.the_revolt_in)).append(provName(p)).append(text_import.get_fixed_string(.fails));
     } else {
         reformFleets(p);
-        _ = b.append(strAt(MSG_REBELS_IN)).append(provName(p)).append(strAt(MSG_LOST_PROVINCE));
+        _ = b.append(text_import.get_fixed_string(.rebellious_citizens_in)).append(provName(p)).append(text_import.get_fixed_string(.throw_off_the_roman_yoke));
     }
     E.messageBox(b.z());
 }
@@ -391,9 +362,9 @@ fn spawnForeign() void { // root 0x4DD5
 /// Shows the "An army from ... invades ..." message before a battle.
 pub fn battleMessage(e: i32, loc: i32, num: i32, name: []const u8) void { // root 0x4BCC
     var b: E.Text(256) = .{};
-    _ = b.append(strAt(MSG_ARMY_FROM)).append(provName(data_import.get_enemy(e).home)).append(strAt(MSG_INVADES))
-        .append(provName(loc)).append(strAt(MSG_NEWLINE)).append(roman(@bitCast(num))).append(name).append(strAt(MSG_MEETS_ENEMY))
-        .append(if (loc >= C.FIRST_SEA) strAt(MSG_WAVES) else strAt(MSG_FIELD));
+    _ = b.append(text_import.get_fixed_string(.an_army_from)).append(provName(data_import.get_enemy(e).home)).append(text_import.get_fixed_string(.invades))
+        .append(provName(loc)).append(text_import.get_fixed_string(.newline)).append(roman(@bitCast(num))).append(name).append(text_import.get_fixed_string(.meets_the_enemy_on_the))
+        .append(text_import.get_fixed_string(if (loc >= C.FIRST_SEA) .rolling_waves_of_destiny else .field_of_battle));
     E.messageBox(b.z());
 }
 
@@ -636,9 +607,9 @@ fn randomEvent(income: u32) void {
     if (ev <= EV_STORM_ANCHOR) {
         const lost = storm(@as(u32, if (ev == EV_STORM_AT_SEA) 10 else 0) + @as(u32, @intCast(E.rng(10))));
         if (lost == 0) return;
-        _ = b.append(strAt(MSG_STORMS)).append(strAt(if (ev == EV_STORM_AT_SEA) MSG_CAUGHT else MSG_AT_ANCHOR)).d(lost).append(strAt(MSG_SHIPS_LOST));
+        _ = b.append(text_import.get_fixed_string(.storms_rage_across_mare_nostrum)).append(text_import.get_fixed_string(if (ev == EV_STORM_AT_SEA) .is_caught_at_sea else .rides_at_anchor_but)).d(lost).append(text_import.get_fixed_string(.ships_are_lost));
     } else if (ev == EV_PROMOTION) { // the name of the next rank
-        _ = b.append(strAt(EVENT_TEXTS + 2 * ev)).append(C.RANK_NAMES[@min(@as(usize, game.rank) + 1, C.N_RANKS - 1)]).append(text_import.get_fixed_string(.period));
+        _ = b.append(text_import.get_optional_string(C.EVENT_TEXTS[ev])).append(C.RANK_NAMES[@min(@as(usize, game.rank) + 1, C.N_RANKS - 1)]).append(text_import.get_fixed_string(.period));
     } else if (ev == EV_DISEASE) { // plague: always legion 0's location (rng(0))
         var any = false;
         var i: i32 = 0;
@@ -656,8 +627,8 @@ fn randomEvent(income: u32) void {
                 legion.infantry = inf - inf / 10;
             }
         }
-        _ = b.append(strAt(MSG_DISEASE)).append(provName(loc)).append(strAt(MSG_TENTH_MAN));
-    } else _ = b.append(strAt(EVENT_TEXTS + 2 * ev));
+        _ = b.append(text_import.get_fixed_string(.a_mysterious_disease_decimates_your)).append(provName(loc)).append(text_import.get_fixed_string(.you_lose_every_tenth_man));
+    } else _ = b.append(text_import.get_optional_string(C.EVENT_TEXTS[ev]));
     prestige(s8(E.dsU8(EVENTS + 1 + 3 * ev)));
     const m = s8(E.dsU8(EVENTS + 2 + 3 * ev));
     var t: u32 = game.talents;

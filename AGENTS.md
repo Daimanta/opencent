@@ -40,9 +40,10 @@ references every module's declarations. Add new modules to the list in `src/chec
 | `globals.zig` | all global state: the DGROUP image `s_dg`, the game folder, the language, the game state (`GameState`) |
 | `ds.zig` | DGROUP **addresses** (scalars, tables, strings, menus) and the record **structs** (`province_struct`, `legion_struct`, `fleet_struct`, `enemy_struct`, `commander_struct`) |
 | `constants.zig` | the game's constant **values** (imported as `C`): counts, ids, ranks, limits, colours, the enums of record fields, and read-only tables extracted from the game data (`NEIGHBOURS`, `LOCATION_XY`, `RANK_THRESHOLDS`, the name tables ...) |
-| `data.zig` | DGROUP access (`dsU8`/`dsW16`/`dsStr`...), the game records (`get_province` ...), the initial state, loading and saving files, archives, LZSS, pictures |
+| `data.zig` | DGROUP access (`dsU8`/`dsW16`...), the game records (`get_province` ...), the initial state, loading and saving files, archives, LZSS, pictures |
 | `save.zig` | the save game format: GameState <-> the original's 1780-byte save image |
 | `text.zig`, `translations/` | translatable texts: `static.zig` (English, defines the ids), `dutch.zig` |
+| `menu_texts.zig` | the title and item texts (ids) of every menu struct |
 | `sys.zig` | OS services on the Zig std library (files, env, clock, allocator) |
 | `gfx.zig` | 320x200x8 graphics, pictures, text rendering (UTF-8, composed accented letters) |
 | `ui.zig` | mouse, input, menus, message boxes, save/load/new game, Game Control menu |
@@ -72,7 +73,7 @@ references every module's declarations. Add new modules to the list in `src/chec
   and the big cats (gladiators 10-12). These keep their values across a load, as in the original.
 - **DGROUP** (`globals.globals.s_dg`) is a 64 KB copy of the original's data segment, loaded
   from `OVL0.OVL` at start. Everything that is not saved still lives there at its original
-  address: menus, strings, fonts, the state of the battles and the race, read and written with
+  address: menu layouts, fonts, the state of the battles and the race, read and written with
   `E.dsU8/dsU16/dsS16/dsW8/dsW16` and the names in `ds.zig`. Never put saved state back into it.
 - Packed structs map the original byte layout bit for bit; `legion_struct` is an `extern struct`
   because it holds the name as `[6]u8` (packed structs cannot hold arrays).
@@ -88,12 +89,20 @@ references every module's declarations. Add new modules to the list in `src/chec
 - A translation is a `static.Text` value that sets the fields it translates; missing fields
   stay English and a wrong id is a compile error. To add a language: copy `dutch.zig`, add the
   language to `Language` in `globals.zig` and a line in `get_fixed_string`.
-- File names (`"coloseum.cbm"`, `"galleys.lzw"` ...) are plain literals in the code and must
-  never be translated.
-- The name tables (locations, leaders, legions, fleets, ranks, status, morale, courage,
-  difficulty) are string arrays in `constants.zig` (`C.LOCATION_NAMES[loc]` ...), not yet
-  translatable. Menu items and titles and the modules' own messages are still read from DGROUP
-  (`E.dsStr`).
+- No text is read from DGROUP: do not add `E.dsStr` calls for game texts.
+- Tables of texts (tactics, answers of an audience, event texts, credits ...) are arrays of ids in
+  `constants.zig` (`C.TACTIC_NAMES`, `C.OUR_LINES` ...); show one with
+  `text.get_fixed_string(C.X[i])`, or `get_optional_string` for `?Id` tables (null = no text).
+- Menu titles and items come from `menu_texts.zig` (ids per menu struct address). Texts made at
+  run time (ship counts, training prices, tactics, flag ships, answers, save slots, the level
+  menu's title) are set with `E.menuSetText(menu, item, text)` (`E.MENU_TITLE_TEXT` for the
+  title). The menu structs in DGROUP keep the layout, hotkeys and flags only.
+- File names (`"coloseum.cbm"`, the sprite sets, songs) are plain literals or string arrays in
+  `constants.zig` (`C.SONGS`, `C.NAVAL_SHIP_SETS` ...) and must never be translated.
+- The name tables (locations, leaders, legions, fleets, commanders, gladiators, ranks, status,
+  morale, courage, difficulty, Roman numerals) are string arrays in `constants.zig`
+  (`C.LOCATION_NAMES[loc]`, `C.COMMANDER_NAMES[c]` ...), not translated. The `name_pointer`
+  fields of the commander and gladiator records are kept only for the save format.
 
 ## Faithfulness rules
 

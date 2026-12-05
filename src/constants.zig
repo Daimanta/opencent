@@ -66,11 +66,7 @@ pub const MENU_TITLE_DY = 6;
 /// EN_TYPE: where an enemy army goes.
 pub const EnemyType = enum(u8) { to_rome, wanders, _ };
 /// CM_STATE: a commander's state.
-pub const CommanderStatus = enum(u8) {
-    serving = 0,
-    available = 1,
-    dead = 2
-};
+pub const CommanderStatus = enum(u8) { serving = 0, available = 1, dead = 2 };
 /// The four games with their own difficulty level (DIFFICULTY[game]).
 pub const Game = enum(u8) { land, race, gladiators, naval };
 /// PV_TRIBUTE, PV_TRIBUTE_MAX, TRIBUTE_POLICY: the share of a province's wealth Rome takes.
@@ -366,3 +362,291 @@ pub const DIFFICULTY_NAMES = [N_DIFF + 1][]const u8{
 pub fn courageName(level: u32) []const u8 {
     return COURAGE_NAMES[@min(level, COURAGE_NAMES.len - 1)];
 }
+
+// ---- text tables: ids of the texts in translations/static.zig (text.get_fixed_string) ----
+
+const TextId = @import("translations/static.zig").Id;
+
+/// The buttons of the battle screen (DS:0x74AE).
+pub const BATTLE_BUTTONS = [_]TextId{ .select_roman_unit, .done, .melee, .retreat };
+
+/// " Cavalry", " Elephants", " Infantry" by unit type (DS:0x753C).
+pub const UNIT_TYPE_WORDS = [_]TextId{ .cavalry, .elephants, .infantry };
+
+/// The tactics by formation * N_TACTICS + tactic (the names of DS:0x76F6).
+pub const TACTIC_NAMES = [_]TextId{
+    .frontal_assault,
+    .scipio_s_defense,
+    .drive_a_wedge,
+    .outflank,
+    .stand_fast,
+    .frontal_assault,
+    .cannae_tactic,
+    .drive_a_wedge,
+    .form_a_line,
+    .stand_fast,
+    .frontal_assault,
+    .sweep_right,
+    .sweep_left,
+    .mass_troops,
+    .stand_fast,
+    .frontal_assault,
+    .sweep_right,
+    .sweep_left,
+    .mass_troops,
+    .stand_fast,
+    .frontal_assault,
+    .sweep_right,
+    .sweep_left,
+    .encircle,
+    .stand_fast,
+};
+
+/// Training levels of a gladiator (DS:0x7C6E) ...
+pub const GLADIATOR_LEVEL_NAMES = [_]TextId{ .trainee, .slave, .veteran, .master };
+
+/// ... and of a cat (DS:0x7C76).
+pub const CAT_LEVEL_NAMES = [_]TextId{ .fat, .well_fed, .hungry, .ravenous };
+
+/// The story text of the intro (DS:0x6A5C).
+pub const STORY_LINES = [_]TextId{
+    .the_legends_say_rome_was,
+    .the_fall_of_troy_it,
+    .promised_land_in_the_west,
+    .to_a_vestal_virgin_and,
+    .upon_reaching_manhood_the_twins,
+    .of_the_tiber_river_the,
+    .romans_reached_out_from_their,
+    .glory,
+};
+
+/// A page of the credits: the role and the names.
+pub const Credit = struct { role: TextId, names: TextId };
+
+/// The credits pages (DS:0x6A6E); the intro shows the first eleven, the end all of them.
+pub const CREDITS = [_]Credit{
+    .{ .role = .game_design, .names = .kellyn_beck_evan_robinson_nicky },
+    .{ .role = .programming, .names = .evan_robinson_nicky_robinson_ken },
+    .{ .role = .graphic_artists, .names = .jim_sachs_scott_wallin_dennis },
+    .{ .role = .music_composition, .names = .jon_newton_michael_bard },
+    .{ .role = .music_programming, .names = .rob_hubbard },
+    .{ .role = .producers, .names = .chris_wilson_dave_albert },
+    .{ .role = .associate_producer, .names = .roland_kippenhan },
+    .{ .role = .assistant_producer, .names = .james_r_bailey },
+    .{ .role = .tools, .names = .soft_ice_magiccv_by_nu },
+    .{ .role = .tools, .names = .deluxe_paint_ii_for_ibm },
+    .{ .role = .project_director, .names = .kellyn_beck },
+    .{ .role = .technical_director, .names = .jesse_taylor },
+    .{ .role = .product_manager, .names = .chris_thompson },
+    .{ .role = .package_design_illustration, .names = .lance_anderson_robert_hunt },
+    .{ .role = .documentation, .names = .david_luoto },
+    .{ .role = .map_design, .names = .kid_blast_graphics_jennie_maruyama },
+    .{ .role = .testers, .names = .karyn_taylor_mike_meischeid_jack },
+    .{ .role = .artist_photo, .names = .bill_fiesterman },
+    .{ .role = .empty, .names = .beware_the_ides_of_march },
+};
+
+/// The speed settings of the naval battle (DS:0x9870).
+pub const NAVAL_SETTING_NAMES = [_]TextId{ .stopped, .cruising_speed, .battle_speed, .attack_speed, .ramming_speed };
+
+/// Flag ship names by ship type (DS:0x9722).
+pub const FLAGSHIP_NAMES = [_]TextId{ .trireme, .quinquereme, .galleon };
+
+/// Ship type names (DS:0x11EE) ...
+pub const SHIP_TYPE_NAMES = [_]TextId{ .triremes, .quinquiremes, .galleons };
+
+/// ... and their items in the ship menu, followed by the count (DS:0x108B).
+pub const SHIP_ITEM_NAMES = [_]TextId{ .triremes_item, .quinqueremes_item, .galleons_item };
+
+/// The scout report of a province: its wealth (DS:0x5F52) ...
+pub const WEALTH_WORDS = [_]TextId{ .small, .unremarkable, .immense, .legendary };
+
+/// ... its army (DS:0x5F5A) ...
+pub const ARMY_WORDS = [_]TextId{ .insignificant, .ordinary, .strong, .huge };
+
+/// ... and the courage of its soldiers (DS:0x5F62).
+pub const COURAGE_WORDS = [_]TextId{ .tendency_to_panic, .lack_of_courage, .tenacity, .fierce_courage };
+
+/// The labels of the answer types of a negotiation (DS:0x4028).
+pub const ANSWER_LABELS = [_]TextId{
+    .withdraw,
+    .go_to_war,
+    .ultimatum,
+    .offer_alliance,
+    .aggressive,
+    .friendly,
+    .diplomatic,
+    .warm,
+    .sarcastic,
+    .gentle,
+    .pushy,
+    .rude,
+    .approach,
+    .leave,
+    .low,
+    .medium,
+    .high,
+};
+
+/// What Rome says, by answer code (DS:0x4C92).
+pub const OUR_LINES = [_]TextId{
+    .empty,
+    .surrender_or_die,
+    .we_come_in_friendship,
+    .your_courage_and_wisdom_are,
+    .then_we_are_at_war,
+    .we_leave_you_in_peace,
+    .we_offer_an_alliance,
+    .submit_to_the_power_of,
+    .we_should_trust_each_other,
+    .our_terms_are_extremely_generous,
+    .we_want_you_as_allies,
+    .lay_down_your_weapons,
+    .die_barbarian_pig,
+    .we_seek_to_negotiate_with,
+    .the_lowest_in_the_republic,
+    .our_demands_will_not_be,
+    .we_require_tribute_befitting_the,
+    .we_come_in_peace_and,
+    .hear_me_wise_and_honorable,
+    .your_choice_is_simple_surrender,
+    .i_am_here_to_make,
+    .forgive_our_arrogance_honorable_chieftain,
+    .join_us_and_the_armies,
+    .we_will_try_to_earn,
+    .that_is_the_choice_we,
+    .then_we_offer_an_alliance,
+    .submit_now_or_be_destroyed,
+    .rome_can_be_a_powerful,
+    .great_queen_we_merely_wish,
+    .capitulate_now_and_there_will,
+    .protection_great_queen_aegyptus_has,
+    .rome_desires_only_peace_between,
+    .take_care_arrogant_queens_are,
+    .indeed_we_are_humbled_by,
+    .i_can_offer_you_an,
+    .we_offer_an_alliance_and,
+    .we_should_trust_each_other_queen,
+    .i_am_here_to_make,
+    .we_will_try_to_earn,
+    .capitulate_now_and_there_will,
+    .rome_desires_only_peace_between,
+    .your_choice_is_simple_surrender,
+    .rome_can_be_a_powerful,
+    .rome_desires_only_peace_between,
+    .lay_down_your_weapons,
+    .we_seek_to_negotiate_with,
+    .hear_me_wise_and_honorable,
+    .rome_can_be_a_powerful,
+    .your_courage_and_wisdom_are,
+    .then_we_offer_an_alliance,
+    .we_offer_an_alliance,
+    .submit_to_the_power_of,
+    .we_offer_an_alliance_and,
+    .my_feelings_for_you_are,
+    .how_you_flatter_yourself_great,
+    .you_are_the_only_conquest,
+    .my_queen_hunger_is_a,
+    .romans_take_what_is_theirs,
+    .i_grow_impatient_with_you,
+    .then_i_offer_you_this,
+    .my_queen_i_must_go,
+};
+
+/// Chariot types (DS:0x87FE).
+pub const CHARIOT_NAMES = [_]TextId{ .light_chariot, .medium_chariot, .heavy_chariot };
+
+/// Driving styles of the other charioteers (DS:0x8804).
+pub const DRIVING_STYLE_NAMES = [_]TextId{ .aggressive, .steady, .cautious };
+
+/// The result of a race by place (DS:0x880C).
+pub const RACE_PLACE_TEXTS = [_]TextId{ .you_win_the_race, .a_creditable_second, .a_poor_showing, .utter_ignominious_failure };
+
+/// The colours of the charioteers (DS:0x8818).
+pub const CHARIOT_COLOUR_NAMES = [_]TextId{ .red, .green, .blue };
+
+/// A column header of the province list.
+pub const ListHeader = struct { text: TextId, x: i16 };
+
+/// The column headers of the province list (DS:0x57A2).
+pub const LIST_HEADERS = [_]ListHeader{ .{ .text = .status_header, .x = 96 }, .{ .text = .morale, .x = 142 }, .{ .text = .manpower_header, .x = 196 }, .{ .text = .last_tax, .x = 251 } };
+
+/// The texts of the random events (DS:0x0F48); null: the event builds its own text.
+pub const EVENT_TEXTS = [_]?TextId{
+    null,
+    null,
+    .you_discover_nero_s_fiddle,
+    null,
+    .the_senate_approves_a_new,
+    .cilician_pirates_are_on_the,
+    .the_senate_passes_a_new,
+    .your_chariot_loses_a_wheel,
+    .you_organize_an_excursion_to,
+    .you_take_a_senator_s,
+    .a_prophet_parts_the_red,
+    .a_gladiator_named_spartacus_leads,
+    .romans_burn_the_library_at,
+    .you_find_a_large_wooden,
+    .you_find_a_wooden_ship,
+    .you_support_the_winning_candidate,
+    .you_find_a_jeweled_bird,
+    .you_sell_your_gladiator_training,
+    .you_sell_a_team_of,
+};
+
+// ---- names and file names that are not translated ----
+
+/// Roman numerals: hundreds, tens and ones (DS:0x4F82, 0x4F6E, 0x4F5A).
+pub const ROMAN_HUNDREDS = [10][]const u8{ "", "C", "CC", "CCC", "CD", "D", "DC", "DCC", "DCCC", "CM" };
+pub const ROMAN_TENS = [10][]const u8{ "", "X", "XX", "XXX", "XL", "L", "LX", "LXX", "LXXX", "XC" };
+pub const ROMAN_ONES = [10][]const u8{ "", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX" };
+
+/// The commanders by record (their name pointers in the save point at these).
+pub const COMMANDER_NAMES = [N_COMMANDERS][]const u8{
+    "Scipio Africanus", "Mark Antony", "Pompey the Great",     "Cornelius Scipio",
+    "Agrippa",          "Sulla",       "Marius",               "Crassus",
+    "Lucullus",         "Flaminius",   "Fabius the Delayer",   "Marcus the Meek",
+    "Fabius Hirrus",    "Rebilus",     "Decimus Curio",        "Labienus",
+    "Marcus Pedius",    "Lentulus",    "Trebonius",            "Nasidius",
+    "Lucius Cotta",     "Sabinus",     "Albertus Discreditus", "Publius Rufus",
+};
+
+/// The gladiators by record, then the three cats (with the space before the number).
+pub const GLADIATOR_NAMES = [N_GLADIATORS + N_CATS][]const u8{
+    "Flavius ",       "Marcus ",       "Brutus ",       "Marius ", "Tillius ",
+    "Cassius ",       "Flaminius ",    "Spartacus ",    "Julius ", "Publius ",
+    "Black Panther ", "Wild Lioness ", "Snow Leopard ",
+};
+
+/// Sprite sets of the battle (DS:0x727E + 4); a 'b' replaces the first letter for northern peoples.
+pub const BATTLE_SPRITE_SETS = [_][]const u8{ "ee", "rg", "rc", "ri", "rg", "rc", "ri" };
+/// Sprite sets of the gladiator fight: the player's by kind (DS:0x7BCC) and the foe's (DS:0x7BD0).
+pub const GLADIATOR_PLAYER_SETS = [_][]const u8{ "rman", "rwimp" };
+pub const GLADIATOR_FOE_SETS = [_][]const u8{ "lman", "lwimp", "lcat0", "lcat1", "lcat2" };
+/// Sprite sets of the naval battle by ship type (DS:0x980C) and of a sinking ship (DS:0x9950).
+pub const NAVAL_SHIP_SETS = [N_SHIP_TYPES][]const u8{ "sml", "med", "lrg" };
+pub const NAVAL_SINK_SET = "xsink";
+
+/// A song: its member name and the archive it is in (an index of music.ARC_NAMES).
+pub const Song = struct { name: []const u8, archive: u8 };
+
+/// The songs by id (DS:0x3EF0).
+pub const SONGS = [_]Song{
+    .{ .name = "cn1", .archive = 3 },
+    .{ .name = "cn2", .archive = 5 },
+    .{ .name = "cn3a", .archive = 0 },
+    .{ .name = "cn3b", .archive = 0 },
+    .{ .name = "cn4a", .archive = 6 },
+    .{ .name = "cn4b", .archive = 6 },
+    .{ .name = "cn4c", .archive = 6 },
+    .{ .name = "cn4d", .archive = 6 },
+    .{ .name = "cn6", .archive = 7 },
+    .{ .name = "cn7a", .archive = 2 },
+    .{ .name = "cn7b", .archive = 2 },
+    .{ .name = "cn8a", .archive = 2 },
+    .{ .name = "cn8b", .archive = 2 },
+    .{ .name = "cn9a", .archive = 8 },
+    .{ .name = "cn9b", .archive = 8 },
+    .{ .name = "cn9c", .archive = 8 },
+    .{ .name = "cn9d", .archive = 8 },
+};

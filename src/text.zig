@@ -17,3 +17,8 @@ pub fn get_fixed_string(id: static_translation.Id) []const u8 {
         inline else => |tag| @field(texts, @tagName(tag)),
     };
 }
+
+/// get_fixed_string for a table entry that may have no text: "" for null.
+pub fn get_optional_string(id: ?static_translation.Id) []const u8 {
+    return if (id) |i| get_fixed_string(i) else "";
+}

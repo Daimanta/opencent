@@ -37,7 +37,7 @@ const MAX_SHIPS = 999;
 const REPEAT_TICKS = 10; // the arrows repeat while held
 const BUY_TIMER = 2;
 const SHIPS_DONE = 3; // M_SHIPS: Continue
-const SHIP_TEXT_SIZE = 12; // room for "N ships" after the ship type in M_SHIPS items
+const SHIP_TEXT_SIZE = 48; // an M_SHIPS item: "Triremes:\n 12 ships"
 // list columns (root 0x2E94)
 const COLUMN_NAME = 0x19;
 const COLUMN_TRI = 0x68; // right-aligned ship counts
@@ -74,12 +74,6 @@ fn seaOf(p: i32) i32 { // root 0x2A05
     return if (n >= C.FIRST_SEA and n != C.NONE) n else C.NONE;
 }
 
-
-/// DGROUP address of field `off` of ship type t.
-fn shipType(t: i32, off: u32) u32 {
-    return ds.SHIP_TYPES + off + ds.SHIP_TYPE_SIZE * @as(u32, @intCast(t));
-}
-
 // ---- buying ships ----
 
 /// The ship screen of Build Fleet: the three ship types with their counts.
@@ -88,14 +82,10 @@ fn shipScreen(f: i32) void { // root 0x2A30
     var t: i32 = 0;
     const fleet = data_import.get_fleet(f);
     while (t < C.N_SHIP_TYPES) : (t += 1) { // "Triremes:\n 12 ships"
-        const item = E.dsU16(M_SHIPS + ds.MENU_ITEMS) + ds.MITEM_SIZE * @as(u32, @intCast(t)) + ds.MITEM_TEXT;
-        const s = E.dsMut(E.dsU16(item));
-        const len = E.dsStr(E.dsU16(item)).len;
-        const sp = std.mem.indexOfScalar(u8, s[0..len], ' ') orelse continue;
         var b: E.Text(SHIP_TEXT_SIZE) = .{};
-        _ = b.d(fleet.get_ship_number(@intCast(t))).append(text_import.get_fixed_string(.ships_suffix));
-        _ = b.z();
-        @memcpy(s[sp + 1 ..][0 .. b.len + 1], b.buf[0 .. b.len + 1]);
+        _ = b.append(text_import.get_fixed_string(C.SHIP_ITEM_NAMES[@intCast(t)])).append(" ").d(fleet.get_ship_number(@intCast(t)))
+            .append(text_import.get_fixed_string(.ships_suffix));
+        E.menuSetText(M_SHIPS, t, b.buf[0..b.len]);
     }
     E.menuDraw(M_SHIPS, .panel);
     E.gfxDrawPic(E.uiSprite(SPR_SHIPS), 0x5A, 0x60);
@@ -113,7 +103,7 @@ fn buyBox(t: i32) void { // root 0x2850
     E.gfxDrawPic(E.uiSprite(SPR_UP), 0x5A, 0x51);
     E.gfxDrawPic(E.uiSprite(SPR_DOWN), 0x5A, 0x5B);
     G.g_text_color = E.COL_BLACK;
-    E.textDraw(E.dsStr(shipType(t, 0)), 0x7C, BUY_TEXT_Y);
+    E.textDraw(text_import.get_fixed_string(C.SHIP_TYPE_NAMES[@intCast(t)]), 0x7C, BUY_TEXT_Y);
     E.textDraw(text_import.get_fixed_string(.cost), 0xBE, BUY_TEXT_Y);
     numLeft(C.SHIP_COST[@intCast(t)], 0xD6, BUY_TEXT_Y);
     E.textDraw(text_import.get_fixed_string(.available_talents), 0x72, MONEY_Y);

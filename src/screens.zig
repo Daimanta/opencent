@@ -20,7 +20,6 @@ const SKY_CHANCE = 0x58A6; // u8 per province: a sky picture when <= rng(100)
 const SCENE_LETTER = 0x588A; // u8 per province: negbg letter 'A' + n
 const N_SKIES = 4;
 // province list (root 0x69F0)
-const LIST_HEADERS = 0x57A2; // {u16 text, s16 x} x 4
 const LIST_X0 = 0x18;
 const LIST_X1 = 0x127;
 const LIST_CY = 0x5A; // the box is centred on this line
@@ -53,8 +52,6 @@ const N_TRIBUTE = 5;
 // provincial games (root 0x3340): Bestiarii, Gladiators, Chariots, Extravaganza
 const M_PROV_GAMES = 0x15B0;
 const GAMES_COSTS = 0x15D4; // u8 talents per kind
-const NO_GAMES_MONEY = 0x15D8; // u16 pointer: "You don't have enough Talents..."
-const GAMES_STAGED = 0x15DA; // u16 pointer: "The Roman governor stages a spectacle..."
 /// The items of M_PROV_GAMES (then Continue), also the index into GAMES_COSTS.
 const ProvincialGames = enum(u8) { bestiarii, gladiators, chariots, extravaganza, _ };
 
@@ -168,9 +165,8 @@ pub fn provinceList() void { // root 0x69F0
     E.textDrawCentered(text_import.get_fixed_string(.province_list), E.SCR_W / 2, top + 6);
     E.textDrawCentered(text_import.get_fixed_string(.click_to_continue), E.SCR_W / 2, bottom - (lh + 2));
     G.g_text_color = E.COL_BLACK;
-    var col: u32 = LIST_HEADERS;
-    while (col < LIST_HEADERS + 4 * 4) : (col += 4) // column headers
-        E.textDraw(E.dsStr(E.dsU16(col)), E.dsS16(col + 2), lh + top + 6);
+    for (C.LIST_HEADERS) |header| // column headers
+        E.textDraw(text_import.get_fixed_string(header.text), header.x, lh + top + 6);
     const y0 = 2 * (lh + 3) + top;
     var y = y0;
     var drawn: i32 = 0;
@@ -403,7 +399,7 @@ fn tributePolicy() void {
 fn provincialGames(p: i32) void {
     const M = M_PROV_GAMES; // "Provincal Games"
     if (E.dsU8(GAMES_COSTS) > game.talents) {
-        E.messageBox(E.dsStr(E.dsU16(NO_GAMES_MONEY)));
+        E.messageBox(text_import.get_fixed_string(.not_enough_talents_spectacle));
         return;
     }
     const province = data_import.get_province(p);
@@ -415,7 +411,7 @@ fn provincialGames(p: i32) void {
     E.menuHilite(M, @intFromEnum(r), 0);
     const cost = E.dsU8(GAMES_COSTS + @as(u32, @intFromEnum(r)));
     if (cost > game.talents) {
-        E.messageBox(E.dsStr(E.dsU16(NO_GAMES_MONEY)));
+        E.messageBox(text_import.get_fixed_string(.not_enough_talents_spectacle));
         return;
     }
     unrest = switch (r) {
@@ -425,7 +421,7 @@ fn provincialGames(p: i32) void {
         else => @divTrunc(unrest, 4), // extravaganza
     };
     game.talents -|= cost;
-    E.messageBox(E.dsStr(E.dsU16(GAMES_STAGED)));
+    E.messageBox(text_import.get_fixed_string(.the_roman_governor_stages_a));
 
     province.unrest = @intCast(@max(unrest, 1));
     game.games_held +|= 1;
@@ -465,7 +461,6 @@ pub fn provinceScreen(p: i32) void {
             redraw = false;
         }
         const r = E.menuRun(M);
-        const item = E.dsStr(E.dsU16(items +% ds.MITEM_SIZE *% @as(u32, @bitCast(r))));
         if (p != 0) {
             switch (@as(ProvinceItem, @enumFromInt(r))) {
                 .exit, .cancel => break,
@@ -483,7 +478,7 @@ pub fn provinceScreen(p: i32) void {
                 .tribute => tribute(p),
                 .games => provincialGames(p),
                 .build_fleet => buildFleet(p),
-                _ => _ = notPorted(item),
+                _ => _ = notPorted(E.menuText(M, r)),
             }
         } else {
             switch (@as(RomeItem, @enumFromInt(r))) {
@@ -498,7 +493,7 @@ pub fn provinceScreen(p: i32) void {
                 .games => if (E.romeGames()) drawScreen(0, text_import.get_fixed_string(.rome)), // 0x3455: race or gladiators
                 .build_fleet => buildFleet(p),
                 .tribute_policy => tributePolicy(),
-                _ => _ = notPorted(item),
+                _ => _ = notPorted(E.menuText(M, r)),
             }
         }
         redraw = true;

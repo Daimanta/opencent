@@ -2,6 +2,9 @@
 //! and the "Game Control Menu". Menu structures live in DGROUP exactly as in the
 //! original (some are filled in at runtime, like there).
 //!
+//! The texts of the menus are in menu_texts.zig (ids of translations/static.zig) or are set at
+//! run time with menuSetText; the string pointers in the structs are not used.
+//!
 //! Menu struct (18 bytes): i16 x0,y0,x1,y1; u16 text colour; u16 items; u16 title;
 //!                         u8 count; u8 group-marker flag; u16 mode (-1 markers+title)
 //! Item (12 bytes):        u16 text; u8 hotkey; u8 disabled; i16 x0,y0,x1,y1 (relative)
@@ -14,6 +17,7 @@ const C = @import("constants.zig");
 const sys = @import("sys.zig");
 const text_import = @import("text.zig");
 const sttx = @import("translations/static.zig");
+const menu_texts = @import("menu_texts.zig");
 const G = E.gfx_vars;
 
 const version = @import("build_options").version;
@@ -193,6 +197,40 @@ fn w16(addr: u32, v: i32) void {
     E.dsW16(addr, @truncate(@as(u32, @bitCast(v))));
 }
 
+/// The item number of a menu's title for menuSetText.
+pub const MENU_TITLE_TEXT = -1;
+const MAX_TEXT = 64; // longest text set at run time
+const MAX_TEXTS = 32; // texts set at run time at once
+
+/// A text set at run time: item i (or the title) of the menu at DS:m.
+const SetText = struct { m: u32, i: i32, len: usize, buf: [MAX_TEXT]u8 };
+var s_texts: [MAX_TEXTS]SetText = undefined;
+var s_n_texts: usize = 0;
+
+/// Sets the text of item i (or MENU_TITLE_TEXT) of the menu at DS:m, replacing its text in
+/// menu_texts.zig. The text is copied (and cut at MAX_TEXT bytes).
+pub fn menuSetText(m: u32, i: i32, t: []const u8) void {
+    const slot = for (s_texts[0..s_n_texts]) |*s| {
+        if (s.m == m and s.i == i) break s;
+    } else blk: {
+        std.debug.assert(s_n_texts < MAX_TEXTS);
+        s_n_texts += 1;
+        break :blk &s_texts[s_n_texts - 1];
+    };
+    slot.m = m;
+    slot.i = i;
+    slot.len = @min(t.len, MAX_TEXT);
+    @memcpy(slot.buf[0..slot.len], t[0..slot.len]);
+}
+
+/// The text of item i (or MENU_TITLE_TEXT) of the menu at DS:m.
+pub fn menuText(m: u32, i: i32) []const u8 {
+    for (s_texts[0..s_n_texts]) |*s| if (s.m == m and s.i == i) return s.buf[0..s.len];
+    const t = menu_texts.find(m) orelse return "";
+    const id = if (i == MENU_TITLE_TEXT) t.title else if (i >= 0 and i < t.items.len) t.items[@intCast(i)] else null;
+    return if (id) |d| text_import.get_fixed_string(d) else "";
+}
+
 /// Accessors of a menu struct at DS:m and of its items.
 const Menu = struct {
     m: u32,
@@ -212,8 +250,7 @@ const Menu = struct {
         return E.dsU16(s.m + ds.MENU_COLOR);
     }
     fn title(s: Menu) []const u8 {
-        if (s.m == SLOT_MENU) return s_slot_title; // set by pickSlot, translated
-        return E.dsStr(E.dsU16(s.m + ds.MENU_TITLE));
+        return menuText(s.m, MENU_TITLE_TEXT);
     }
     fn n(s: Menu) i32 {
         return E.dsU8(s.m + ds.MENU_COUNT);
@@ -241,7 +278,7 @@ const Menu = struct {
         return E.dsS16(s.item(i) +% ds.MITEM_Y1);
     }
     fn itext(s: Menu, i: i32) []const u8 {
-        return E.dsStr(E.dsU16(s.item(i) +% ds.MITEM_TEXT));
+        return menuText(s.m, i);
     }
     /// Text colour of item i (grey when disabled).
     fn icolor(s: Menu, i: i32) i32 {
@@ -476,7 +513,6 @@ fn editLine(buf: []u8, x: i32, y: i32, maxlen: i32, maxx: i32) bool {
 
 // ---- save slots (root 0x79BA scan, 0x77A8 save picker, 0x7914 load picker) ----
 const N_SLOTS = 9; // save slots 0.CSV .. 8.CSV
-const SLOT_NAMES = 0xA6C0; // 9 x 49 bytes
 const SLOT_NAME_SIZE = 49;
 const SLOT_MENU = 0x5BCC;
 const SLOT_X = 0x41; // names in the slot menu
@@ -491,9 +527,15 @@ fn slotFile(buf: *[8]u8, slot: i32) [:0]u8 {
     return E.join(buf, &.{ &digit, ".CSV" });
 }
 
-/// DGROUP address of the name of save slot i.
-fn slotName(i: i32) u32 {
-    return SLOT_NAMES + SLOT_NAME_SIZE * @as(u32, @intCast(i));
+/// The labels of the slot menu's items.
+const SLOT_LABELS = [N_SLOTS][]const u8{ "1 -", "2 -", "3 -", "4 -", "5 -", "6 -", "7 -", "8 -", "9 -" };
+
+/// The names of the save slots, read by scanSlots (DS:0xA6C0 in the original).
+var s_slot_names: [N_SLOTS][SLOT_NAME_SIZE]u8 = @splat(@splat(0));
+
+/// The name of save slot i ("" if the slot is empty).
+fn slotName(i: i32) []const u8 {
+    return std.mem.sliceTo(&s_slot_names[@intCast(i)], 0);
 }
 
 /// Reads the names of the nine save slots from N.CSV.
@@ -503,8 +545,8 @@ fn scanSlots() void {
         var fname: [8]u8 = undefined;
         var path: [1400]u8 = undefined;
         var hdr: [C.SAVE_VERSION.len + C.SAVE_NAME_LEN]u8 = undefined;
-        const dst = E.dsMut(slotName(i));
-        @memset(dst[0..SLOT_NAME_SIZE], 0);
+        const dst = &s_slot_names[@intCast(i)];
+        @memset(dst, 0);
         const p = E.join(&path, &.{ E.dataDir(), "/", slotFile(&fname, i) });
         const f = sys.openRead(p) orelse continue;
         if (sys.readStart(f, &hdr) == hdr.len and
@@ -515,17 +557,16 @@ fn scanSlots() void {
 }
 
 /// Shows the save-slot menu with the given title; returns the slot or MENU_CANCEL.
-var s_slot_title: []const u8 = "";
-
 fn pickSlot(title: sttx.Id) i32 {
     scanSlots();
     E.gfxSaveRect(0, 0, E.SCR_W - 1, E.SCR_H - 1);
     E.gfxTargetBg();
-    s_slot_title = text_import.get_fixed_string(title);
+    menuSetText(SLOT_MENU, MENU_TITLE_TEXT, text_import.get_fixed_string(title));
+    for (SLOT_LABELS, 0..) |l, k| menuSetText(SLOT_MENU, @intCast(k), l);
     menuDraw(SLOT_MENU, .bevel);
     G.g_text_color = E.COL_BLACK;
     var i: i32 = 0;
-    while (i < N_SLOTS) : (i += 1) E.textDraw(E.dsStr(slotName(i)), SLOT_X, SLOT_Y + SLOT_DY * i);
+    while (i < N_SLOTS) : (i += 1) E.textDraw(slotName(i), SLOT_X, SLOT_Y + SLOT_DY * i);
     E.gfxTargetScreen();
     E.gfxCopyBg(0, 0, E.SCR_W - 1, E.SCR_H - 1);
     return menuRun(SLOT_MENU);
@@ -536,7 +577,7 @@ fn saveGame() void { // root 0x7651
     const slot = pickSlot(.select_a_save_position);
     if (slot == E.MENU_CANCEL) return;
     var name: [C.SAVE_NAME_LEN + 1]u8 = @splat(0); // the line editor's buffer (0x7876)
-    const old = std.mem.sliceTo(E.dsStr(slotName(slot)), 0);
+    const old = slotName(slot);
     const keep = @min(old.len, C.SAVE_NAME_LEN - 1);
     @memcpy(name[0..keep], old[0..keep]);
     G.g_text_color = C.ERASE_COLOR;
@@ -562,7 +603,7 @@ fn saveGame() void { // root 0x7651
 fn loadGame() void { // root 0x76E6
     const slot = pickSlot(.select_a_game_to_load);
     if (slot == E.MENU_CANCEL) return;
-    if (E.dsU8(slotName(slot)) == 0) {
+    if (slotName(slot).len == 0) {
         messageBox(text_import.get_fixed_string(.no_saved_game_at_that));
         return;
     }
@@ -589,7 +630,6 @@ const M_DIFFICULTY = 0x5B8; // the four levels + Fine Tuning
 const M_FINE_TUNING = 0x5CA; // the four games + Exit
 const M_LEVEL = 0x5DC; // level for one game
 const ABOUT_TEXT = 0x5EE; // "CENTURION Defender of Rome ..."
-const LEVEL_TITLE = 0xA64C; // buffer: "<game> Difficulty Menu"
 const LEVEL_TITLE_SIZE = 64;
 const LEVELS_X = 0xC3; // current levels beside the Fine Tuning menu
 const LEVELS_Y = 0x66;
@@ -609,9 +649,8 @@ fn fineTuning() void {
         const gm = menuRun(M_FINE_TUNING); // the games, then Exit
         if (gm >= C.N_DIFF or E.intro_vars.g_quit) return; // Exit / Esc
         const g: C.Game = @enumFromInt(gm);
-        const t = E.dsMut(LEVEL_TITLE)[0..LEVEL_TITLE_SIZE];
-        const game_name = E.dsStr(E.dsU16((Menu{ .m = M_FINE_TUNING }).item(gm)));
-        _ = E.join(t, &.{ game_name, text_import.get_fixed_string(.difficulty_menu) });
+        var t: [LEVEL_TITLE_SIZE]u8 = undefined;
+        menuSetText(M_LEVEL, MENU_TITLE_TEXT, E.join(&t, &.{ menuText(M_FINE_TUNING, gm), text_import.get_fixed_string(.difficulty_menu) }));
         menuDraw(M_LEVEL, .bevel);
         menuHilite(M_LEVEL, E.difficulty(g), 1);
         const l = menuRun(M_LEVEL);

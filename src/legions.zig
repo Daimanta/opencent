@@ -64,10 +64,6 @@ fn fh() i32 {
 fn lead() i32 {
     return E.dsU8(ds.FONT_LEADING);
 }
-/// u16 string pointer number i of a table at DS:table.
-fn tableStr(table: u32, i: u32) []const u8 {
-    return E.dsStr(E.dsU16(table + 2 * i));
-}
 
 /// Draws a string right-aligned so it ends at x.
 fn textRight(s: []const u8, x: i32, y: i32) void { // 0x8C66

@@ -98,9 +98,6 @@ pub fn dsU8(off: u32) u8 {
 pub fn dsU16(off: u32) u16 {
     return @as(u16, globals.globals.s_dg[off & 0xFFFF]) | @as(u16, globals.globals.s_dg[(off +% 1) & 0xFFFF]) << 8;
 }
-pub fn dsStr(off: u32) []const u8 { // up to the terminating 0 (or the end of DGROUP)
-    return std.mem.sliceTo(globals.globals.s_dg[off & 0xFFFF ..], 0);
-}
 pub fn dsPtr(off: u32) [*]const u8 {
     return @as([*]u8, &globals.globals.s_dg) + (off & 0xFFFF);
 }

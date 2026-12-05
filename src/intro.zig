@@ -5,6 +5,7 @@ const std = @import("std");
 const E = @import("engine.zig");
 const ds = @import("ds.zig");
 const C = @import("constants.zig");
+const text_import = @import("text.zig");
 const sys = @import("sys.zig");
 const G = E.gfx_vars;
 
@@ -42,12 +43,8 @@ const CYC_DAC = 0x6AD8; // 5 x u16 DAC index (162..166)
 const CYC_N = 5;
 const CYC_TICKS = 4; // ticks between colour steps
 
-const CREDITS = 0x6A6E; // {u16 role, u16 names} string pointers per page
-const CREDITS_INTRO = 0x6A9A; // end of the pages shown after the intro
-const CREDITS_LAST = 0x6AB6; // "Beware the ides of March": shown last, after the end summary
-const STORY_LINES = 0x6A5C; // 8 string pointers: "THE LEGENDS SAY..."
-const STORY_END = 0x6A6C;
-const CAPTION = 0x6A6C; // string pointer: "It is 400 years after the Founding..."
+const N_INTRO_CREDITS = 11; // the pages of C.CREDITS shown after the intro
+// the last page of C.CREDITS ("Beware the ides of March") is shown last, after the end summary
 const PANEL_X = 0x54; // credits / caption panel
 const PANEL_Y = 0x28;
 const ROLE_Y = 0x2F;
@@ -98,9 +95,9 @@ fn checkKeyCycle() i32 { // ovl1 0xB8E7
 // ---- credits page (ovl1 0xBA03) ----
 
 /// Shows one credits page (role and names) for `ticks`; -1 if skipped.
-fn creditsPage(entry: u32, ticks: i32) i32 {
-    const role = E.dsStr(E.dsU16(entry));
-    const names = E.dsStr(E.dsU16(entry + 2));
+fn creditsPage(page: C.Credit, ticks: i32) i32 {
+    const role = text_import.get_fixed_string(page.role);
+    const names = text_import.get_fixed_string(page.names);
     var ret: i32 = 0;
     const r = E.textBox(names, E.textWidth(role), 0, E.SCR_CX, E.SCR_CY);
     G.g_text_color = ROLE_COLOR;
@@ -123,9 +120,8 @@ fn creditsPage(entry: u32, ticks: i32) i32 {
 fn credits() i32 { // ovl1 0xB9A0
     var r: i32 = 0;
     E.panel(PANEL_X, PANEL_Y);
-    var e: u32 = CREDITS;
-    while (e < CREDITS_INTRO) : (e += 4) {
-        r = creditsPage(e, T_CREDIT);
+    for (C.CREDITS[0..N_INTRO_CREDITS]) |page| {
+        r = creditsPage(page, T_CREDIT);
         if (r == -1) break;
     }
     return r;
@@ -134,11 +130,10 @@ fn credits() i32 { // ovl1 0xB9A0
 /// The full credits after the end summary, ending with "Beware the ides of March".
 pub fn endCredits() void { // ovl1 0xB9D1: after the end summary
     E.panel(PANEL_X, PANEL_Y);
-    var e: u32 = CREDITS;
-    while (e < CREDITS_LAST) : (e += 4) {
-        if (creditsPage(e, T_END_CREDIT) == -1) break;
+    for (C.CREDITS[0 .. C.CREDITS.len - 1]) |page| {
+        if (creditsPage(page, T_END_CREDIT) == -1) break;
     }
-    _ = creditsPage(CREDITS_LAST, T_LAST_CREDIT);
+    _ = creditsPage(C.CREDITS[C.CREDITS.len - 1], T_LAST_CREDIT);
     restorePalette();
 }
 
@@ -179,10 +174,10 @@ pub fn introRun() bool {
     if (key == 0) { // story text, 0xB7F0
         var y: i32 = 5;
         G.g_text_color = E.COL_DISABLED;
-        var p: u32 = STORY_LINES;
-        while (p < STORY_END and !g_quit) : (p += 2) {
+        for (C.STORY_LINES) |line| {
+            if (g_quit) break;
             timerMark(1);
-            E.textDraw(E.dsStr(E.dsU16(p)), STORY_X, y);
+            E.textDraw(text_import.get_fixed_string(line), STORY_X, y);
             y += E.fontLineHeight();
             while (key == 0 and timerElapsed(1) < T_STORY_LINE) key = sysFrame();
         }
@@ -200,7 +195,7 @@ pub fn introRun() bool {
     }
     if (!g_quit) { // caption, 0xB888
         E.panel(PANEL_X, PANEL_Y);
-        const s = E.dsStr(E.dsU16(CAPTION));
+        const s = text_import.get_fixed_string(.it_is_400_years_after);
         const r = E.textBox(s, 0, 0, E.SCR_CX, E.SCR_CY);
         G.g_text_color = E.COL_WHITE;
         E.textDrawCentered(s, E.SCR_CX, r.y0);

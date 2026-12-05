@@ -40,8 +40,6 @@ pub const FONT_DESC_SIZE = 10;
 pub const FONT_HEIGHT = 0x9B5C; // u8
 pub const FONT_LEADING = 0x9B5D; // u8
 pub const FONT_SPACING = 0x9B5E; // u8
-pub const SHIP_TYPES = 0x11EE; // 14 bytes per ship type: name (the cost at +0x0D is C.SHIP_COST)
-pub const SHIP_TYPE_SIZE = 14;
 pub const MENU_UNIT_LIST = 0x1B7E; // the local legion / fleet list as a menu (rows 1-3)
 
 pub const province_struct = packed struct {
@@ -95,7 +93,7 @@ pub const province_struct = packed struct {
 };
 
 pub const commander_struct = packed struct {
-    name_pointer: u16, // Pointer to null-terminated name string
+    name_pointer: u16, // DGROUP name pointer, kept for the save format (the name: C.COMMANDER_NAMES)
     charisma: u8, // charisma value
     voice: u8, // voice range value
     state: u8, // readiness state
@@ -247,7 +245,7 @@ pub const enemy_struct = packed struct {
 
 /// A gladiator of the school (10 bytes; extern, so the code can point at a field).
 pub const gladiator_struct = extern struct {
-    name_pointer: u16, // DGROUP string: "Maximus", ...
+    name_pointer: u16, // DGROUP name pointer, kept for the save format (the name: C.GLADIATOR_NAMES)
     number: u8, // shown as a Roman number after the name (1: none)
     won: u8, // bouts won
     lost: u8, // bouts lost

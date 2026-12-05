@@ -93,17 +93,6 @@ const CRASH_CHANCE = 0x87EA; // u8 by type
 const COST_BY_TYPE = 0x87F2; // u8 {5, 10, 20}
 const CHARIOT_PIC = 0x87F6; // u8 frame by type
 const STRENGTH_BY_TYPE = 0x87FA; // u8 {10, 15, 20}
-const TYPE_NAMES = 0x87FE; // string pointers: "Light Chariot", ...
-const STYLE_NAMES = 0x8804; // "Aggressive", ...
-const MSG_NO_TALENTS = 0x880A; // string pointers
-const MSG_PLACE = 0x880C; // "You Win The Race!", ... by place
-const MSG_SURE_NO_RACE = 0x8814;
-const MSG_DID_NOT_FINISH = 0x8816;
-const COLOUR_NAMES = 0x8818; // "Red", ...
-const MSG_BRIBED = 0x881E; // " driver has been paid 10 talents to let you win."
-const MSG_HERBS = 0x8820;
-const MSG_VESTALS = 0x8822;
-const MSG_ONLY_ONCE = 0x8824;
 const ROSTER_TURN = 0x892E; // u16 turn the opponents were picked
 const SKILL_BY_PLACE = 0x8966; // s8 {8, 4, 0, -2}
 const WAYPOINTS = 0x896A; // s16 x, y ... (0xFFFF = 2 hidden points)
@@ -115,7 +104,6 @@ const LANE_SLOWDOWN = 0x8AA0; // u8 by lane
 const DODGE_DIR = 0x8BA8; // u8 Command per chariot: held while DODGE_TIMER runs
 const DODGE_TIMER = 0x8BAC; // u8 per chariot
 const SPECK_MASKS = 0x8BB8; // u16 bottom clip masks
-const EPILOGUE = 0x8CCE; // string pointer: "The known world lies at your feet..."
 const CRASH_SEEN = 0xAA76;
 const AI_VISIBLE = 0xAAB4;
 const HERBS_USED = 0xAAB6;
@@ -1176,11 +1164,6 @@ fn newOpponent(i: i32) void { // 0xDA8A
     W8(AI_SKILL_OF + ui, E.rng(0xB) + @as(i32, game.race_skill) - 5);
 }
 
-/// u16 string pointer number i of a table at DS:table.
-fn tableStr(table: u32, i: i32) []const u8 {
-    return E.dsStr(E.dsU16(table + 2 * @as(u32, @intCast(i))));
-}
-
 /// Draws one opponent's box in the roster: name, chariot type, colour, style.
 fn roster(i: i32) void { // 0xCDFE
     const ui: u32 = @intCast(i);
@@ -1191,8 +1174,8 @@ fn roster(i: i32) void { // 0xCDFE
     const lh = U8(ds.FONT_HEIGHT) + U8(ds.FONT_LEADING) + 6;
     G.g_text_color = @intCast(U16(PLACE_COLOURS + 2 * ui));
     E.textDrawCentered(C.LOCATION_NAMES[@intCast(U8(CH(i, CF_HOME)))], cx, y + 6);
-    if (i != PLAYER) E.textDrawCentered(tableStr(STYLE_NAMES, U8(AI_STYLE + ui)), cx, y + lh);
-    E.textDrawCentered(tableStr(TYPE_NAMES, U8(CH(i, CF_TYPE))), cx, y - lh + 0x50);
+    if (i != PLAYER) E.textDrawCentered(text_import.get_fixed_string(C.DRIVING_STYLE_NAMES[@intCast(U8(AI_STYLE + ui))]), cx, y + lh);
+    E.textDrawCentered(text_import.get_fixed_string(C.CHARIOT_NAMES[@intCast(U8(CH(i, CF_TYPE)))]), cx, y - lh + 0x50);
     draw(&s_race, U8(CHARIOT_PIC + @as(u32, @intCast(U8(CH(i, CF_TYPE))))), x + 0x21, y + 0x24);
 }
 
@@ -1470,33 +1453,33 @@ fn skulduggery() void { // 0xC760
         const r = E.menuSelect(Skulduggery, M_SKULDUGGERY);
         switch (r) {
             .bribe => blk: {
-                if (@as(i32, game.talents) < BRIBE_COST) break :blk E.messageBox(tableStr(MSG_NO_TALENTS, 0));
+                if (@as(i32, game.talents) < BRIBE_COST) break :blk E.messageBox(text_import.get_fixed_string(.you_don_t_have_enough));
                 if (U8(BRIBES) >= 3) break :blk E.messageBox(text_import.get_fixed_string(.all_opponents_bribed));
                 game.talents -|= BRIBE_COST;
                 spent += BRIBE_COST;
                 var buf: E.Text(128) = .{};
-                _ = buf.append(tableStr(COLOUR_NAMES, U8(BRIBES))).append(tableStr(MSG_BRIBED, 0));
+                _ = buf.append(text_import.get_fixed_string(C.CHARIOT_COLOUR_NAMES[@intCast(U8(BRIBES))])).append(text_import.get_fixed_string(.driver_has_been_paid_10));
                 const who = U8(BRIBES);
                 W8(CH(who, CF_MAX_SPEED), U8(CH(who, CF_MAX_SPEED)) - E.rng(10));
                 W8(BRIBES, U8(BRIBES) + 1);
                 E.messageBox(buf.z());
             },
             .herbs => blk: {
-                if (@as(i32, game.talents) < HERBS_COST) break :blk E.messageBox(tableStr(MSG_NO_TALENTS, 0));
-                if (U16(HERBS_USED) != 0) break :blk E.messageBox(tableStr(MSG_ONLY_ONCE, 0));
+                if (@as(i32, game.talents) < HERBS_COST) break :blk E.messageBox(text_import.get_fixed_string(.you_don_t_have_enough));
+                if (U16(HERBS_USED) != 0) break :blk E.messageBox(text_import.get_fixed_string(.you_can_only_do_that));
                 W16(HERBS_USED, C.FLAG_ON);
                 game.talents -|= HERBS_COST;
                 spent += HERBS_COST;
-                E.messageBox(tableStr(MSG_HERBS, 0));
+                E.messageBox(text_import.get_fixed_string(.a_physician_from_the_far));
                 W8(CH(PLAYER, CF_MAX_SPEED), U8(CH(PLAYER, CF_MAX_SPEED)) + E.rng(10));
             },
             .vestals => blk: {
-                if (@as(i32, game.talents) < VESTALS_COST) break :blk E.messageBox(tableStr(MSG_NO_TALENTS, 0));
-                if (U16(VESTALS_USED) != 0) break :blk E.messageBox(tableStr(MSG_ONLY_ONCE, 0));
+                if (@as(i32, game.talents) < VESTALS_COST) break :blk E.messageBox(text_import.get_fixed_string(.you_don_t_have_enough));
+                if (U16(VESTALS_USED) != 0) break :blk E.messageBox(text_import.get_fixed_string(.you_can_only_do_that));
                 W16(VESTALS_USED, C.FLAG_ON);
                 game.talents -|= VESTALS_COST;
                 spent += VESTALS_COST;
-                E.messageBox(tableStr(MSG_VESTALS, 0));
+                E.messageBox(text_import.get_fixed_string(.you_send_an_emissary_to));
                 W8(CH(PLAYER, CF_HORSES), U8(CH(PLAYER, CF_HORSES)) + E.rng(10) + 10);
             },
             _ => done = true, // Done / Esc
@@ -1549,7 +1532,7 @@ fn chooseAndPrepare() bool {
         if (r >= 0 and r <= 2) {
             const cost = U8(COST_BY_TYPE + @as(u32, @intCast(r)));
             if (cost > @as(i32, game.talents)) {
-                E.messageBox(tableStr(MSG_NO_TALENTS, 0));
+                E.messageBox(text_import.get_fixed_string(.you_don_t_have_enough));
                 continue;
             }
             W8(CH(PLAYER, CF_TYPE), r);
@@ -1560,7 +1543,7 @@ fn chooseAndPrepare() bool {
             E.messageBox(text_import.get_fixed_string(.empty));
             break;
         }
-        if (E.intro_vars.g_quit or E.yesNo(tableStr(MSG_SURE_NO_RACE, 0))) return false;
+        if (E.intro_vars.g_quit or E.yesNo(text_import.get_fixed_string(.are_you_sure_you_don))) return false;
     }
     circus();
     const r4 = E.rng(4);
@@ -1598,7 +1581,7 @@ fn chooseAndPrepare() bool {
             .race => go = if (U16(BET) == 0 and U16(TALENTS_LEFT) != 0) E.yesNo(text_import.get_fixed_string(.you_have_not_bet_race_anyway)) else true,
             .skulduggery => skulduggery(),
             .bet => betting(),
-            _ => if (E.yesNo(tableStr(MSG_SURE_NO_RACE, 0))) return false,
+            _ => if (E.yesNo(text_import.get_fixed_string(.are_you_sure_you_don))) return false,
         }
     }
     return true;
@@ -1701,10 +1684,10 @@ fn result() void {
     }
     const odds = &game.race_odds[@intCast(U8(CH(PLAYER, CF_TYPE)))]; // the odds of our chariot type
     if (U16(FIN(PLAYER)) == NOT_FINISHED) {
-        E.messageBox(tableStr(MSG_DID_NOT_FINISH, 0)); // "You Failed To Finish"
+        E.messageBox(text_import.get_fixed_string(.you_failed_to_finish)); // "You Failed To Finish"
         if (odds.* < 5) odds.* += 1;
     } else {
-        E.messageBox(tableStr(MSG_PLACE, place));
+        E.messageBox(text_import.get_fixed_string(C.RACE_PLACE_TEXTS[@intCast(place)]));
         switch (place) {
             0 => {
                 E.prestige(10);
@@ -1843,7 +1826,7 @@ fn summary() void { // 0xDFA4
     _ = b.append(text_import.get_fixed_string(.you_collected)).d(game.tribute_total).append(text_import.get_fixed_string(.talents_in_tribute)).d(game.bet_winnings)
         .append(text_import.get_fixed_string(.talents_in_bets_and)).d(game.plunder_total).append(text_import.get_fixed_string(.talents_in_plunder));
     summaryBox(b.z());
-    summaryBox(tableStr(EPILOGUE, 0)); // "The known world lies at your feet..."
+    summaryBox(text_import.get_fixed_string(.the_known_world_lies_at)); // "The known world lies at your feet..."
 }
 
 /// The end of the game: summary, epilogue, triumph and the full credits.
