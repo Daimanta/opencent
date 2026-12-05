@@ -493,7 +493,7 @@ pub fn provinceEnter(i: i32, q: i32) bool {
     const legion = data_import.get_legion(i);
     if (province.revolt != 0) { // in revolt: straight to battle
         var b: E.Text(256) = .{};
-        _ = b.append(E.roman(legion.number)).append(&legion.get_name())
+        _ = b.append(E.roman(legion.number)).append(legion.get_name())
             .append(E.dsStr(E.dsU16(REVOLT_MSG_1))).append(provName(q)).append(E.dsStr(E.dsU16(REVOLT_MSG_2)));
         E.messageBox(b.z());
         const r = conquered(q, E.battleLand(q, i, ds.REBELS));
@@ -512,7 +512,7 @@ pub fn provinceEnter(i: i32, q: i32) bool {
     const answers: u32 = E.dsU16(ANSWERS + 2 * uq);
     const replies: u32 = E.dsU16(REPLIES + 2 * uq);
     if (province.unrest > 75 and level != 0) level -= 1; // restless people trust Rome less
-    const ours = legion.infantry + legion.cavalry;
+    const ours = @as(u32, legion.infantry) + legion.cavalry;
     const theirs = @as(u32, province.native_infantry) + province.native_cavalry;
     if (ours < theirs) weak = stride; // our legion is the weaker army
     if (E.dsU8(NEED_RANK + uq) <= E.dsU8(ds.RANK) and E.dsU8(NEED_POPULARITY + uq) <= E.dsU8(ds.POPULARITY)) st = TALK_FRIENDLY;
@@ -545,9 +545,9 @@ pub fn provinceEnter(i: i32, q: i32) bool {
             province.status = @intFromEnum(ds.ProvinceStatus.ally);
             E.dsW16(ds.ALLIES, E.dsU16(ds.ALLIES) +% 1);
             province.years = 0;
-            const mp = province.manpower + province.native_cavalry + province.native_infantry; // their army joins
+            const mp = @as(u32, province.manpower) + province.native_cavalry + province.native_infantry; // their army joins
             const pop: u32 = province.population;
-            province.manpower = @min(mp, pop);
+            province.manpower = @truncate(@min(mp, pop));
             data_import.write_province(q, province);
             leaderSays(&t, TALK_ALLIANCE);
             if (q != ds.AEGYPTUS) {

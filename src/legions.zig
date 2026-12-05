@@ -103,7 +103,7 @@ fn legionRow(i: i32, y: i32, mode: i32) void { // root 0x3DB5: mode 0 location, 
     G.g_text_color = E.COL_BLACK;
     const legion = data_import.get_legion(i);
     textRight(E.roman(legion.number), x, y);
-    E.textDraw(&legion.get_name(), x + 2, y);
+    E.textDraw(legion.get_name(), x + 2, y);
     E.textDraw(tableStr(ds.LEGION_TYPE_NAMES, legion.type), COLUMN_TYPE, y);
     numRight(legion.infantry, COLUMN_INF, y);
     numRight(legion.cavalry, COLUMN_CAV, y);
@@ -275,11 +275,11 @@ fn strengthen(i: i32, p: i32) void { // root 0x4539
     legion.cavalry = @truncate(cav + add_c);
     legion.infantry = @truncate(inf + add_i);
     const added: u32 = @as(u16, @truncate(add_i + add_c));
-    province.manpower = @intCast(mp -% added);
+    province.manpower = @truncate(mp -% added);
     data_import.write_province(p, province);
     const div = added + cur; // courage: weighted with the recruits'
     if (div != 0) {
-        legion.courage = @intCast((added * province.courage + @as(u32, legion.courage * cur)) / div);
+        legion.courage = @truncate((added * province.courage + @as(u32, legion.courage) * cur) / div);
     }
 
     E.dsW16(ds.TALENTS, @truncate(talents -% cost * added / full));
@@ -294,7 +294,7 @@ fn strengthen(i: i32, p: i32) void { // root 0x4539
 fn upgrade(i: i32, p: i32) void { // root 0x3F95
     var b: E.Text(96) = .{};
     var legion = data_import.get_legion(i);
-    _ = b.append(&legion.get_name());
+    _ = b.append(legion.get_name());
     const t = legion.get_type();
     const rank = E.dsU8(ds.RANK);
     if (t == .army) {
@@ -359,8 +359,7 @@ fn enemiesAt(i: i32, q: i32) bool { // root 0x4B5F
         var enemy = data_import.get_enemy(e);
         if (enemy.active == 0 or enemy.location != q) continue;
         const legion = data_import.get_legion(i);
-        E.battleMessage(e, q, legion.number, &legion.get_name());
-        data_import.write_enemy(e, enemy);
+        E.battleMessage(e, q, legion.number, legion.get_name());
         if (E.battleLand(q, i, e) != 0) {
             enemy = data_import.get_enemy(e);
             enemy.active = 0;
@@ -437,6 +436,7 @@ fn moveLegion(i: i32) void { // root 0x3828
                 var lfleet = data_import.get_fleet(fleet[k]);
                 lfleet.legion = @intCast(i);
                 data_import.write_fleet(fleet[k], lfleet);
+                legion = data_import.get_legion(i); // board() changed it
                 legion.fleet = @intCast(fleet[k]);
                 legion.set_status(.moved);
                 legion.location = @intCast(q);
@@ -454,6 +454,7 @@ fn moveLegion(i: i32) void { // root 0x3828
                     if (ok) E.prestige(if (q > 5) 5 else if (q == ds.AEGYPTUS) 30 else 15);
                 }
                 if (ok) {
+                    legion = data_import.get_legion(i); // the battles changed it
                     legion.location = @intCast(q);
                     if (loc >= ds.FIRST_SEA) { // disembark
                         var local_fleet = data_import.get_fleet(legion.fleet);

@@ -1464,12 +1464,14 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
             const nb: i32 = neighbours[k];
             if (nb < ds.N_PROVINCES) {
                 var province = data_import.get_province(nb);
-                province.morale_base = @min(province.morale_base + 25, 100);
+                province.morale_base = @intCast(@min(@as(i32, province.morale_base) + 25, 100));
                 data_import.write_province(nb, province);
             }
         }
     } else if (legion_strct.cavalry == 0 and legion_strct.infantry == 0) {
+        data_import.write_legion(legion, legion_strct);
         E.legionDestroy(legion);
+        legion_strct = data_import.get_legion(legion);
     } else {
         const cr: i32 = legion_strct.courage;
         legion_strct.courage = @intCast(@max(cr - 5, 0));
@@ -1477,7 +1479,7 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
     data_import.write_legion(legion, legion_strct);
 
     var legname: E.Text(40) = .{};
-    _ = legname.append(E.roman(legion_strct.number)).append(&legion_strct.get_name());
+    _ = legname.append(E.roman(legion_strct.number)).append(legion_strct.get_name());
     const lname = legname.z();
     if (won) E.dsW16(ds.VICTORIES, E.dsU16(ds.VICTORIES) +% 1);
     const S_ = E.dsStr;

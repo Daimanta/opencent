@@ -121,7 +121,7 @@ fn provName(p: i32) []const u8 {
 /// Morale level of a province: 0 Rebellious, 1 Angry, 2 Restless, 3 Content.
 pub fn provMorale(p: i32) i32 { // root 0x6C4A
     const province = data_import.get_province(p);
-    const v = @divTrunc(province.morale_base + province.loyalty - province.unrest, ds.LEVEL_STEP);
+    const v = @divTrunc(@as(i32, province.morale_base) + province.loyalty - province.unrest, ds.LEVEL_STEP);
     return std.math.clamp(v, 0, ds.MORALE_CONTENT);
 }
 
@@ -343,10 +343,10 @@ fn plunder(p: i32, menu: u32) void {
 
         if (province.get_province_status() == .occupied) {
             E.dsW8(ds.POPULARITY, E.dsU8(ds.POPULARITY) >> 1);
-            province.unrest = @min(province.unrest, 50) * 2;
+            province.unrest = @truncate(@min(@as(i32, province.unrest), 50) * 2);
         } else {
             E.dsW8(ds.POPULARITY, E.dsU8(ds.POPULARITY) >> 2);
-            province.unrest = @min(province.unrest, 25) * 4;
+            province.unrest = @truncate(@min(@as(i32, province.unrest), 25) * 4);
         }
         data_import.write_province(p, province);
 

@@ -202,8 +202,8 @@ pub const province_struct = packed struct {
         self.status = @intFromEnum(status);
     }
 
-    pub fn get_morale(self: *@This()) i32 {
-        const v = @divTrunc(self.morale_base + self.loyalty - self.unrest, LEVEL_STEP);
+    pub fn get_morale(self: *const @This()) i32 {
+        const v = @divTrunc(@as(i32, self.morale_base) + self.loyalty - self.unrest, LEVEL_STEP);
         return std.math.clamp(v, 0, MORALE_CONTENT);
     }
 
@@ -232,13 +232,10 @@ pub const commander_struct = packed struct {
     }
 };
 
-pub const legion_struct = packed struct {
-    name0: u8,
-    name1: u8,
-    name2: u8,
-    name3: u8,
-    name4: u8,
-    name5: u8,
+/// A legion record (20 bytes). An extern struct rather than a packed one, so the name can be an
+/// array: get_name gives a slice of it.
+pub const legion_struct = extern struct {
+    name: [6]u8, // " Ital" ..., ends with a 0
     infantry: u16, // number of infantry
     cavalry: u16, // number of cavalry
     number: u8, // legion no.
@@ -252,6 +249,10 @@ pub const legion_struct = packed struct {
     home: u8, // home province
     _padding: u8,
 
+    comptime {
+        std.debug.assert(@sizeOf(@This()) == 20);
+    }
+
     pub fn get_type(self: *const @This()) LegionType {
         return @enumFromInt(self.type);
     }
@@ -260,9 +261,6 @@ pub const legion_struct = packed struct {
         self.type = @intFromEnum(legion_type);
     }
 
-    pub fn get_name(self: *const @This()) [6]u8 {
-        return .{self.name0, self.name1, self.name2, self.name3, self.name4, 0};
-    }
 
     pub fn remove_fleet(self: *@This()) void {
         self.fleet = NONE;
@@ -276,13 +274,16 @@ pub const legion_struct = packed struct {
         self.status = @intFromEnum(status);
     }
 
+    /// The name, up to its terminating 0 (valid as long as this record lives).
+    pub fn get_name(self: *const @This()) []const u8 {
+        return std.mem.sliceTo(&self.name, 0);
+    }
+
+    /// Sets the name (at most 5 characters, the 6th byte ends the string).
     pub fn set_name(self: *@This(), name: []const u8) void {
-        self.name0 = name[0];
-        self.name1 = name[1];
-        self.name2 = name[2];
-        self.name3 = name[3];
-        self.name4 = name[4];
-        self.name5 = name[5];
+        const n = @min(name.len, self.name.len - 1);
+        self.name = @splat(0);
+        @memcpy(self.name[0..n], name[0..n]);
     }
 
 };
@@ -333,8 +334,8 @@ pub const fleet_struct = packed struct {
         return;
     }
 
-    pub fn get_number_of_ships(self: *const @This()) u16 {
-        return self.triremes + self.quinqueremes + self.galleons;
+    pub fn get_number_of_ships(self: *const @This()) u32 {
+        return @as(u32, self.triremes) + self.quinqueremes + self.galleons;
     }
 
     pub fn exists(self: *const @This()) bool {

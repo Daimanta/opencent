@@ -146,13 +146,12 @@ pub fn get_neighbours(loc: i32) [8]u8 {
 
 pub fn get_legion(l: i32) ds.legion_struct {
     const start = ds.LEGIONS +% 20 *% @as(u32, @intCast(l));
-    return @bitCast(globals.globals.s_dg[start..start+20][0..20].*);
+    return std.mem.bytesToValue(ds.legion_struct, globals.globals.s_dg[start..start+20]);
 }
 
 pub fn write_legion(l: i32, legion: ds.legion_struct) void {
     const start = ds.LEGIONS +% 20 *% @as(u32, @intCast(l));
-    const bytes: [20]u8 = @bitCast(legion);
-    @memcpy(globals.globals.s_dg[start..start+20], &bytes);
+    @memcpy(globals.globals.s_dg[start..start+20], std.mem.asBytes(&legion));
 }
 
 pub fn get_fleet(f: i32) ds.fleet_struct {

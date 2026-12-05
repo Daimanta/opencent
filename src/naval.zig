@@ -509,8 +509,8 @@ fn hud() void { // 0xC745
 
 /// Counts the ships of both fleets for the status bar.
 fn shipCounts(r: i32, e: i32) void { // 0xDCB8
-    const rs = data_import.get_fleet(r).get_number_of_ships();
-    const es = data_import.get_fleet(e).get_number_of_ships();
+    const rs: i32 = @intCast(data_import.get_fleet(r).get_number_of_ships());
+    const es: i32 = @intCast(data_import.get_fleet(e).get_number_of_ships());
     W16(ROMAN_SHIPS, rs);
     W16(ENEMY_SHIPS, es);
     clipBottom(0xC7);
@@ -1099,9 +1099,9 @@ fn romeLosses(r: i32) void { // 0xDD58
 
 /// Applies the enemy's losses to its fleet and to the army it carries.
 fn enemyLosses(e: i32) void { // 0xDE7B
-    const fleet = data_import.get_fleet(e);
-    const a = fleet.get_ship_number(0);
-    var n: u32 = @intCast(U16(a));
+    var fleet = data_import.get_fleet(e);
+    const t: u8 = @intCast(U8(TYPE(0))); // the enemy has ships of one type only
+    var n: u32 = fleet.get_ship_number(t);
     var h: u32 = @intCast(U16(ENEMY_SHIPS_LOST));
     if (n >= h) {
         n -= h;
@@ -1109,7 +1109,8 @@ fn enemyLosses(e: i32) void { // 0xDE7B
         h = n;
         n = 0;
     }
-    W16(a, n);
+    fleet.set_ship_number(t, @intCast(n));
+    data_import.write_fleet(e, fleet);
     if (h == 0) return;
     add32(ds.ENEMY_SHIPS_SUNK, h);
     if (U16(ENEMY_ARMY) == 0) return;
@@ -1156,15 +1157,15 @@ fn inc16(a: u32) void {
 
 /// The fleets' exchange after the flagship duel; true if a fleet is destroyed.
 fn volley(r: i32, e: i32) bool { // 0xDA7A
-    var rome_fleet = data_import.get_fleet(r);
-    var enemy_fleet = data_import.get_fleet(e);
+    const rome_fleet = data_import.get_fleet(r);
+    const enemy_fleet = data_import.get_fleet(e);
 
     var a: u32 = ENEMY_SHIPS_LOST;
     while (a < VOLLEY_END) : (a += 2) W16(a, 0);
     const l = rome_fleet.legion;
     if (l != ds.NONE) {
         const legion = data_import.get_legion(l);
-        W16(ROMAN_ARMY, legion.infantry + legion.cavalry);
+        W16(ROMAN_ARMY, legion.infantry +% legion.cavalry);
         var m: i32 = 0;
         while (m < U16(ROMAN_ARMY)) : (m += 0x1F4) {
             if (E.rng(100) <= 5) inc16(ENEMY_SHIPS_LOST);
@@ -1193,7 +1194,7 @@ fn volley(r: i32, e: i32) bool { // 0xDA7A
     const x = enemy_fleet.legion;
     if (enemy_fleet.has_legion()) {
         const enemy = data_import.get_enemy(x);
-        W16(ENEMY_ARMY, enemy.cavalry + enemy.infantry);
+        W16(ENEMY_ARMY, enemy.cavalry +% enemy.infantry);
         var m: i32 = 0;
         while (m < U16(ENEMY_ARMY)) : (m += 0x1F4) {
             if (E.rng(100) <= 5) inc16(ROMAN_DEAD);
@@ -1214,8 +1215,8 @@ fn volley(r: i32, e: i32) bool { // 0xDA7A
     }
     if (U16(ROMAN_SHIPS) != 0) romeLosses(r);
     if (U16(ENEMY_SHIPS) != 0) enemyLosses(e);
-    const rs = rome_fleet.get_number_of_ships();
-    const es = enemy_fleet.get_number_of_ships();
+    const rs = data_import.get_fleet(r).get_number_of_ships(); // after the losses
+    const es = data_import.get_fleet(e).get_number_of_ships();
     W16(ROMAN_SHIPS, rs);
     W16(ENEMY_SHIPS, es);
     return rs == 0 or es == 0;
@@ -1621,6 +1622,13 @@ fn provinceCourage(f: i32) i32 {
 
 /// A naval battle (overlay 5) between Roman fleet r and enemy fleet e; returns the outcome
 /// (1 Rome lost the fleet, 2 the enemy's is gone, 4 both still have ships: Rome retreats).
+/// Adds d ships of type t to fleet f (the flag ships leave the fleet for the duel).
+fn addShips(f: i32, t: u8, d: i32) void {
+    var fleet = data_import.get_fleet(f);
+    fleet.set_ship_number(t, @truncate(@as(u32, @bitCast(@as(i32, fleet.get_ship_number(t)) + d))));
+    data_import.write_fleet(f, fleet);
+}
+
 pub fn navalBattle(r: i32, e: i32) E.NavalResult {
     var rome_fleet = data_import.get_fleet(r);
     var enemy_fleet = data_import.get_fleet(e);
@@ -1646,14 +1654,14 @@ pub fn navalBattle(r: i32, e: i32) E.NavalResult {
     title();
     reset();
     inc16(ds.FLEET_BATTLES); // naval battles
-    const flag0 = enemy_fleet.get_ship_number(0);
-    const flag1 = enemy_fleet.get_ship_number(1);
-    W16(flag0, U16(flag0) - 1); // the flag ships
+    const flag0: u8 = @intCast(U8(TYPE(0))); // the flag ships' types
+    const flag1: u8 = @intCast(U8(TYPE(1)));
+    addShips(e, flag0, -1); // the flag ships
     W16(CREW(0), U8(ds.SHIP_CAPACITY + @as(u32, @intCast(U8(TYPE(0))))));
     const x = enemy_fleet.legion;
     W8(COUR(0), if (enemy_fleet.has_legion()) data_import.get_enemy(x).courage else provinceCourage(e));
     W8(COUR(0), U8(COUR(0)) + U8(ENEMY_COURAGE_BONUS + @as(u32, @intCast(diff()))));
-    W16(flag1, U16(flag1) - 1);
+    addShips(r, flag1, -1);
     W16(CREW(1), U8(ds.SHIP_CAPACITY + @as(u32, @intCast(U8(TYPE(1))))));
     const l = rome_fleet.legion;
     if (rome_fleet.has_legion()) {
@@ -1741,8 +1749,8 @@ pub fn navalBattle(r: i32, e: i32) E.NavalResult {
         duel |= 2;
         add32(ds.ENEMY_SHIPS_SUNK, 1);
     }
-    if (duel & 1 == 0) W16(flag1, U16(flag1) + 1);
-    if (duel & 2 == 0) W16(flag0, U16(flag0) + 1);
+    if (duel & 1 == 0) addShips(r, flag1, 1);
+    if (duel & 2 == 0) addShips(e, flag0, 1);
     W8(SHOW_SHIPS, 0);
     hud();
     E.gfxSaveRect(0, 0, E.SCR_W - 1, E.SCR_H - 1);
@@ -1757,13 +1765,15 @@ pub fn navalBattle(r: i32, e: i32) E.NavalResult {
         while (!volley(r, e) and !E.intro_vars.g_quit) {}
         shipCounts(r, e);
     }
+    rome_fleet = data_import.get_fleet(r); // after the battle's losses
+    enemy_fleet = data_import.get_fleet(e);
     const rs = rome_fleet.get_number_of_ships();
     const es = enemy_fleet.get_number_of_ships();
     if (rs != 0 and es != 0) result = .{ .retreat = true };
     if (rs == 0) {
         rome_fleet.set_status(.none);
-        if (rome_fleet.has_legion()) E.legionDestroy(rome_fleet.legion);
         data_import.write_fleet(r, rome_fleet);
+        if (rome_fleet.has_legion()) E.legionDestroy(rome_fleet.legion); // also takes it off the fleet
         result = .{ .rome_sunk = true };
     }
     if (es == 0) {
@@ -1792,7 +1802,7 @@ pub fn navalBattle(r: i32, e: i32) E.NavalResult {
 pub fn armyFleet(e: i32) void {
     const t = E.rng(3);
     const enemy = data_import.get_enemy(e);
-    const men: u32 = @intCast(enemy.elephants * 2 + enemy.cavalry * 4 + enemy.infantry);
+    const men: u32 = (@as(u32, enemy.elephants) * 2 + enemy.cavalry) * 4 + enemy.infantry;
     var n: u32 = men / @as(u32, @intCast(U8(ds.SHIP_CAPACITY + @as(u32, @intCast(t)))));
     n += n >> 3;
     if (n == 0) n = 1; // (the original divides by zero here)
@@ -1804,6 +1814,6 @@ pub fn armyFleet(e: i32) void {
     fleet.sea = data_import.get_enemy(e).location;
     fleet.set_status(.ready);
     fleet.legion = @intCast(e);
-    fleet.men_per_ship = @intCast(men / n);
+    fleet.men_per_ship = @truncate(men / n);
     data_import.write_fleet(ds.ARMY_AT_SEA, fleet);
 }
