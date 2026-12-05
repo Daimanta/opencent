@@ -543,7 +543,7 @@ pub fn provinceEnter(i: i32, q: i32) bool {
             province.tribute = @intFromEnum(offered);
             province.tribute_max = @intFromEnum(offered);
             province.status = @intFromEnum(C.ProvinceStatus.ally);
-            game.allies = game.allies +% 1;
+            game.allies +|= 1;
             province.years = 0;
             const mp = @as(u32, province.manpower) + province.native_cavalry + province.native_infantry; // their army joins
             const pop: u32 = province.population;

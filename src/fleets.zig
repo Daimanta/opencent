@@ -167,7 +167,7 @@ fn buyShips(f: i32, t: i32, start: u32) void { // root 0x26CE
         switch (buyInput(M_BUY)) {
             .ok => {
                 s_bought[ti] +%= du;
-                fleet.set_ship_number(@intCast(t), fleet.get_ship_number(@intCast(t)) +% du);
+                fleet.set_ship_number(@intCast(t), fleet.get_ship_number(@intCast(t)) +| du);
                 game.talents = @truncate(money);
                 done = true;
             },

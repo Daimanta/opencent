@@ -662,13 +662,13 @@ fn randomEvent(income: u32) void {
     const m = s8(E.dsU8(EVENTS + 2 + 3 * ev));
     var t: u32 = game.talents;
     if (m == TALENTS_HALF) {
-        t -%= income >> 1;
+        t -|= income >> 1;
     } else if (m == TALENTS_ALL) {
-        t -%= income;
+        t -|= income;
     } else if (m < 0) {
         t = if (@as(u32, @intCast(-m)) < t) t - @as(u32, @intCast(-m)) else 0;
     } else t += @intCast(m);
-    game.talents = @truncate(t);
+    game.talents = std.math.lossyCast(u16, t);
     E.messageBox(b.z());
 }
 
@@ -724,7 +724,7 @@ pub fn endTurn() void {
     while (p < C.FIRST_SEA) : (p += 1) {
         const province = data_import.get_province(p);
         var st = province.get_province_status();
-        province.years +%= 1;
+        province.years +|= 1;
 
         if (st == .free or p == 0) { // native army regrows
             province.native_infantry = u16of(addCap(@as(i16, @bitCast(province.native_infantry)), 100, @as(i16, @bitCast(province.infantry_max))));
@@ -787,12 +787,12 @@ pub fn endTurn() void {
     enemiesTurn();
     if (game.popularity > 75) prestige(1);
     rankUpdate();
-    game.turns = game.turns +% 1;
+    game.turns +|= 1;
     E.mapDraw();
-    game.talents = @truncate(game.talents +% income);
+    game.talents = std.math.lossyCast(u16, @as(u32, game.talents) + income);
     // 32-bit tribute total; the original adds the "last tax" of province 27 here, one past the
     // table: the byte there in DGROUP
-    game.tribute_total +%= E.dsU8(ds.PROVINCES + 32 * @as(u32, @intCast(p)) + 0x15);
+    game.tribute_total +|= E.dsU8(ds.PROVINCES + 32 * @as(u32, @intCast(p)) + 0x15);
     if (game.turns > 4) randomEvent(income);
 }
 

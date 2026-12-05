@@ -1472,7 +1472,7 @@ fn skulduggery() void { // 0xC760
             .bribe => blk: {
                 if (@as(i32, game.talents) < BRIBE_COST) break :blk E.messageBox(tableStr(MSG_NO_TALENTS, 0));
                 if (U8(BRIBES) >= 3) break :blk E.messageBox(text_import.get_fixed_string(.all_opponents_bribed));
-                game.talents -%= BRIBE_COST;
+                game.talents -|= BRIBE_COST;
                 spent += BRIBE_COST;
                 var buf: E.Text(128) = .{};
                 _ = buf.append(tableStr(COLOUR_NAMES, U8(BRIBES))).append(tableStr(MSG_BRIBED, 0));
@@ -1485,7 +1485,7 @@ fn skulduggery() void { // 0xC760
                 if (@as(i32, game.talents) < HERBS_COST) break :blk E.messageBox(tableStr(MSG_NO_TALENTS, 0));
                 if (U16(HERBS_USED) != 0) break :blk E.messageBox(tableStr(MSG_ONLY_ONCE, 0));
                 W16(HERBS_USED, C.FLAG_ON);
-                game.talents -%= HERBS_COST;
+                game.talents -|= HERBS_COST;
                 spent += HERBS_COST;
                 E.messageBox(tableStr(MSG_HERBS, 0));
                 W8(CH(PLAYER, CF_MAX_SPEED), U8(CH(PLAYER, CF_MAX_SPEED)) + E.rng(10));
@@ -1494,7 +1494,7 @@ fn skulduggery() void { // 0xC760
                 if (@as(i32, game.talents) < VESTALS_COST) break :blk E.messageBox(tableStr(MSG_NO_TALENTS, 0));
                 if (U16(VESTALS_USED) != 0) break :blk E.messageBox(tableStr(MSG_ONLY_ONCE, 0));
                 W16(VESTALS_USED, C.FLAG_ON);
-                game.talents -%= VESTALS_COST;
+                game.talents -|= VESTALS_COST;
                 spent += VESTALS_COST;
                 E.messageBox(tableStr(MSG_VESTALS, 0));
                 W8(CH(PLAYER, CF_HORSES), U8(CH(PLAYER, CF_HORSES)) + E.rng(10) + 10);
@@ -1655,8 +1655,8 @@ fn prepare() bool { // 0xC30E
     G.g_color = BACK;
     E.gfxFillRect(0, VIEW_Y0, E.SCR_W - 1, VIEW_Y1);
     E.gfxTargetScreen();
-    game.races_entered +%= 1; // races entered
-    game.games_held +%= 1; // games held
+    game.races_entered +|= 1; // races entered
+    game.games_held +|= 1; // games held
     return true;
 }
 
@@ -1710,10 +1710,10 @@ fn result() void {
                 E.prestige(10);
                 game.popularity = t8(addCap(@as(i32, game.popularity), 1, 100));
                 const win: u32 = @intCast((@as(i32, odds.*) + 1) * U16(BET));
-                game.talents = t16(@as(i64, game.talents) + win);
-                game.bet_winnings +%= win;
+                game.talents = std.math.lossyCast(u16, @as(u32, game.talents) + win);
+                game.bet_winnings +|= win;
                 if (odds.* > 1) odds.* -= 1;
-                game.races_won +%= 1; // races won
+                game.races_won +|= 1; // races won
                 victory(0);
             },
             1 => E.prestige(5),

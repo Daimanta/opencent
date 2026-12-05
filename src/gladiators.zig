@@ -222,7 +222,7 @@ fn pick(list: *[N_OFFERS]u8) i32 { // 0xB50A
         const cost: u32 = @as(u32, @bitCast(r + 1)) *% TRAIN_COST;
         if (cost <= game.talents) {
             glad(g).level = @truncate(@as(u32, @bitCast(r)));
-            game.talents = @truncate(game.talents - cost);
+            game.talents -|= @intCast(cost);
             return g;
         }
         E.menuHilite(M_TRAIN, r, 0);
@@ -550,7 +550,7 @@ fn fight(foe: i32) void { // 0xB82E
 fn replace(g: i32) void { // 0xC129
     glad(g).lost = 0;
     glad(g).won = 0;
-    glad(g).number = glad(g).number +% 1;
+    glad(g).number +|= 1;
     if (glad(g).style != STYLE_CAT) {
         glad(g).kind = @intCast(E.rng(2));
         glad(g).style = @intCast(E.rng(4));
@@ -560,7 +560,7 @@ fn replace(g: i32) void { // 0xC129
 
 /// Adds one to a gladiator's bouts won or lost.
 fn count(v: *u8) void {
-    v.* +%= 1;
+    v.* +|= 1;
 }
 
 /// The crowd's thumbs: whether the loser lives; updates records, popularity and prestige.
@@ -742,7 +742,7 @@ pub fn gladiatorShow() void { // ovl3 0xB110
         fightersInit(me, foe);
         render();
         E.musicPlay(SONG_FIGHT);
-        game.games_held = game.games_held +% 1; // games held
+        game.games_held +|= 1; // games held
         if (game.games_chance_rome > C.GAMES_CHANCE_MIN) game.games_chance_rome = C.GAMES_CHANCE_MIN;
         game.games_wanted_rome = 0; // Rome's demand is met
         fight(foe);

@@ -239,7 +239,7 @@ fn raiseLegion(t: C.LegionType, p: i32) bool { // root 0x4390
             province.manpower = province.manpower -% @as(u16, @truncate(@as(u32, @bitCast(inf + cav))));
             E.assignCommander(i);
         }
-        game.talents = game.talents -% cost;
+        game.talents -|= cost;
         ok = true;
     }
     E.provinceInfoRefresh(p); // 0x44E3 talents, 0x450E manpower
@@ -275,13 +275,13 @@ fn strengthen(i: i32, p: i32) void { // root 0x4539
     legion.cavalry = @truncate(cav + add_c);
     legion.infantry = @truncate(inf + add_i);
     const added: u32 = @as(u16, @truncate(add_i + add_c));
-    province.manpower = @truncate(mp -% added);
+    province.manpower = @truncate(mp -| added);
     const div = added + cur; // courage: weighted with the recruits'
     if (div != 0) {
         legion.courage = @truncate((added * province.courage + @as(u32, legion.courage) * cur) / div);
     }
 
-    game.talents = @truncate(talents -% cost * added / full);
+    game.talents = @truncate(talents -| cost * added / full);
     if (added != 0) {
         legion.set_status(.forming);
     }
@@ -307,7 +307,7 @@ fn upgrade(i: i32, p: i32) void { // root 0x3F95
         if (diff > game.talents) {
             E.messageBox(text_import.get_fixed_string(.you_do_not_have_enough));
         } else {
-            game.talents = @truncate(game.talents -% diff);
+            game.talents = @truncate(game.talents -| diff);
             legion.set_type(if (t == .infantry) .cavalry else .army);
             E.messageBox(b.append(text_import.get_fixed_string(if (t == .infantry) .has_been_upgraded_to_a else .has_been_upgraded_to_a_consular)).z());
         }

@@ -347,8 +347,8 @@ fn plunder(p: i32, menu: u32) void {
         }
 
         const w = province.treasure;
-        game.talents = game.talents +% w;
-        game.plunder_total +%= w;
+        game.talents +|= w;
+        game.plunder_total +|= w;
         if (w == 0) {
             E.messageBox(text_import.get_fixed_string(.theres_nothing_to_plunder));
         } else {
@@ -424,11 +424,11 @@ fn provincialGames(p: i32) void {
         .chariots => @divTrunc(unrest, 2),
         else => @divTrunc(unrest, 4), // extravaganza
     };
-    game.talents = game.talents -% cost;
+    game.talents -|= cost;
     E.messageBox(E.dsStr(E.dsU16(GAMES_STAGED)));
 
     province.unrest = @intCast(@max(unrest, 1));
-    game.games_held = game.games_held +% 1;
+    game.games_held +|= 1;
     if (game.games_chance_gov > C.GAMES_CHANCE_MIN)
         game.games_chance_gov = C.GAMES_CHANCE_MIN; // governors ask again later
     if (game.games_governor == p) { // this governor's request is met

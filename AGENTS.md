@@ -100,8 +100,13 @@ references every module's declarations. Add new modules to the list in `src/chec
 - Comments name the original code and data: `root 0x09BA`, `ovl5 0xB15A`, `DS:0x634A`. Keep
   them when refactoring.
 - The original's 16-bit arithmetic is reproduced on purpose (`@truncate`, `+%`, `u16of`,
-  `u8of`, signed bytes via `@bitCast`). Do not "simplify" it into wider or checked arithmetic;
-  results would change.
+  `u8of`, signed bytes via `@bitCast`) inside its formulas (losses, loyalty, movement, RNG,
+  coordinates, addresses). Do not "simplify" it into wider or checked arithmetic; results
+  would change.
+- Totals kept in the game state saturate instead (`+|`, `-|`, `std.math.lossyCast`): talents,
+  the end-summary counters, turns, province years, gladiator records. In the original they
+  wrap (65535 talents + 1 = 0); OpenCent deliberately stops at the maximum or at 0. Normal play
+  never reaches these limits, so the regression hashes are the same.
 - Known bugs of the original are kept and commented ("the original ..."). Where it read past a
   table (the tribute total reads province 27), the code still reads the same DGROUP byte.
 - Use wide types (`u32`/`i32`) for sums of record fields; `u8`/`u16`/`i8` arithmetic overflows
