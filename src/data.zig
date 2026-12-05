@@ -177,19 +177,6 @@ pub fn write_enemy(e: i32, enemy: ds.enemy_struct) void {
     @memcpy(globals.globals.s_dg[start..start+14], &bytes);
 }
 
-pub fn legionType(i: i32) ds.LegionType {
-    return @enumFromInt(dsU8(ds.LEG(i, ds.LG_TYPE)));
-}
-pub fn setLegionType(i: i32, v: ds.LegionType) void {
-    dsW8(ds.LEG(i, ds.LG_TYPE), @intFromEnum(v));
-}
-pub fn legionStatus(i: i32) ds.UnitStatus {
-    return @enumFromInt(dsU8(ds.LEG(i, ds.LG_STATUS)));
-}
-pub fn setLegionStatus(i: i32, v: ds.UnitStatus) void {
-    dsW8(ds.LEG(i, ds.LG_STATUS), @intFromEnum(v));
-}
-
 /// The difficulty level chosen for one of the games.
 pub fn difficulty(g: ds.Game) u8 {
     return dsU8(ds.DIFFICULTY + @as(u32, @intFromEnum(g)));

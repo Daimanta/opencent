@@ -286,7 +286,7 @@ fn fleetRow(f: i32, y: i32) void { // root 0x2E94
     numRight(fleet.quinqueremes, COLUMN_QUIN, y);
     numRight(fleet.galleons, COLUMN_GAL, y);
     const i = fleet.legion;
-    E.textDrawCentered(if (!fleet.has_legion()) text_import.get_fixed_string(sttx.STR_NONE) else E.roman(E.dsU8(ds.LEG(i, ds.LG_NUMBER))), COLUMN_LEGION, y);
+    E.textDrawCentered(if (!fleet.has_legion()) text_import.get_fixed_string(sttx.STR_NONE) else E.roman(data_import.get_legion(i).number), COLUMN_LEGION, y);
     E.textDrawCentered(E.dsStr(E.dsU16(ds.UNIT_STATUS_NAMES + 2 * @as(u32, @intFromEnum(fleet.get_status())))), COLUMN_STATUS, y);
 }
 
@@ -443,7 +443,11 @@ fn moveFleet(f: i32) void { // root 0x2B3E
                 fleet.sea = @intCast(q);
                 data_import.write_fleet(f, fleet);
                 const i = fleet.legion;
-                if (fleet.has_legion()) E.dsW8(ds.LEG(i, ds.LG_LOCATION), @intCast(q));
+                if (fleet.has_legion()) {
+                    var legion = data_import.get_legion(i);
+                    legion.location = @intCast(q);
+                    data_import.write_legion(i, legion);
+                }
             }
             done = true;
             break;

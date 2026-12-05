@@ -490,9 +490,10 @@ fn answersMenu(answers: u32, st: i32) [N_ANSWERS]u8 {
 pub fn provinceEnter(i: i32, q: i32) bool {
     E.uiWaitRelease();
     var province = data_import.get_province(q);
+    const legion = data_import.get_legion(i);
     if (province.revolt != 0) { // in revolt: straight to battle
         var b: E.Text(256) = .{};
-        _ = b.append(E.roman(E.dsU8(ds.LEG(i, ds.LG_NUMBER)))).append(E.dsStr(ds.LEG(i, ds.LG_NAME)))
+        _ = b.append(E.roman(legion.number)).append(&legion.get_name())
             .append(E.dsStr(E.dsU16(REVOLT_MSG_1))).append(provName(q)).append(E.dsStr(E.dsU16(REVOLT_MSG_2)));
         E.messageBox(b.z());
         const r = conquered(q, E.battleLand(q, i, ds.REBELS));
@@ -511,7 +512,7 @@ pub fn provinceEnter(i: i32, q: i32) bool {
     const answers: u32 = E.dsU16(ANSWERS + 2 * uq);
     const replies: u32 = E.dsU16(REPLIES + 2 * uq);
     if (province.unrest > 75 and level != 0) level -= 1; // restless people trust Rome less
-    const ours = @as(u32, E.dsU16(ds.LEG(i, ds.LG_INF))) + E.dsU16(ds.LEG(i, ds.LG_CAV));
+    const ours = legion.infantry + legion.cavalry;
     const theirs = @as(u32, province.native_infantry) + province.native_cavalry;
     if (ours < theirs) weak = stride; // our legion is the weaker army
     if (E.dsU8(NEED_RANK + uq) <= E.dsU8(ds.RANK) and E.dsU8(NEED_POPULARITY + uq) <= E.dsU8(ds.POPULARITY)) st = TALK_FRIENDLY;

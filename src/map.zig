@@ -83,8 +83,9 @@ fn drawFleets() void { // root 0x2AF6
 fn drawLegions() void { // root 0x4238
     var i: i32 = 0;
     while (i < ds.N_LEGIONS) : (i += 1) {
-        if (E.legionType(i) == .none) continue;
-        const loc: i32 = E.dsU8(ds.LEG(i, ds.LG_LOCATION));
+        const legion = data_import.get_legion(i);
+        if (legion.get_type() == .none) continue;
+        const loc: i32 = legion.location;
         drawAtLocation(if (loc < ds.FIRST_SEA) SPR_LEGION else SPR_LEGION_SEA, loc);
     }
 }

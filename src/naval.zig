@@ -1073,8 +1073,9 @@ fn romeLosses(r: i32) void { // 0xDD58
     add32(ds.ROMAN_SHIPS_SUNK, lost);
     if (U16(ROMAN_ARMY) == 0) return;
     const l = fleet.legion;
-    var inf: u32 = @intCast(U16(ds.LEG(l, ds.LG_INF)));
-    var cav: u32 = @intCast(U16(ds.LEG(l, ds.LG_CAV)));
+    var legion = data_import.get_legion(l);
+    var inf: u32 = legion.infantry;
+    var cav: u32 = legion.cavalry;
     var men: u32 = @as(u32, @intCast(fleet.men_per_ship)) *% lost;
     var dc: u32 = (men *% cav) / @as(u32, @intCast(U16(ROMAN_ARMY))) >> 2;
     if (dc <= cav) {
@@ -1083,7 +1084,7 @@ fn romeLosses(r: i32) void { // 0xDD58
         dc = cav;
         cav = 0;
     }
-    W16(ds.LEG(l, ds.LG_CAV), cav);
+    legion.cavalry = @intCast(cav);
     men -%= dc;
     if (men <= inf) {
         inf -= men;
@@ -1091,7 +1092,8 @@ fn romeLosses(r: i32) void { // 0xDD58
         men = inf;
         inf = 0;
     }
-    W16(ds.LEG(l, ds.LG_INF), inf);
+    legion.infantry = @intCast(inf);
+    data_import.write_legion(l, legion);
     add32(ds.ROMAN_LOSSES, men +% dc);
 }
 
@@ -1161,7 +1163,8 @@ fn volley(r: i32, e: i32) bool { // 0xDA7A
     while (a < VOLLEY_END) : (a += 2) W16(a, 0);
     const l = rome_fleet.legion;
     if (l != ds.NONE) {
-        W16(ROMAN_ARMY, U16(ds.LEG(l, ds.LG_INF)) + U16(ds.LEG(l, ds.LG_CAV)));
+        const legion = data_import.get_legion(l);
+        W16(ROMAN_ARMY, legion.infantry + legion.cavalry);
         var m: i32 = 0;
         while (m < U16(ROMAN_ARMY)) : (m += 0x1F4) {
             if (E.rng(100) <= 5) inc16(ENEMY_SHIPS_LOST);
@@ -1654,7 +1657,7 @@ pub fn navalBattle(r: i32, e: i32) E.NavalResult {
     W16(CREW(1), U8(ds.SHIP_CAPACITY + @as(u32, @intCast(U8(TYPE(1))))));
     const l = rome_fleet.legion;
     if (rome_fleet.has_legion()) {
-        W8(COUR(1), U8(ds.LEG(l, ds.LG_COURAGE)));
+        W8(COUR(1), data_import.get_legion(l).courage);
     } else {
         W16(CREW(1), U16(CREW(1)) >> 1);
         W8(COUR(1), provinceCourage(r));

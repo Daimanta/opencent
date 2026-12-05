@@ -81,10 +81,6 @@ fn strAt(ptr_off: u32) []const u8 {
     return E.dsStr(E.dsU16(ptr_off));
 }
 
-fn leg8(i: i32, f: u32) u8 {
-    return E.dsU8(ds.LEG(i, f));
-}
-
 /// min(v + d, cap) (root 0x04FA).
 fn addCap(v: i32, d: i32, cap: i32) i32 {
     return @min(v + d, cap);
@@ -152,26 +148,29 @@ fn wonPrestige(p: i32) void {
 
 /// Disbands legion i; its commander becomes available again.
 pub fn legionDestroy(i: i32) void { // root 0x4814
-    E.setLegionType(i, .none);
-    const cmd = leg8(i, ds.LG_COMMANDER);
+    var legion = data_import.get_legion(i);
+    legion.set_type(.none);
+    const cmd = legion.commander;
     var commander = data_import.get_commander(cmd);
     if (cmd < ds.N_COMMANDERS and commander.get_commander_status() != .dead) {
         commander.set_commander_status(.available);
         data_import.write_commander(cmd, commander);
     }
-    E.dsW8(ds.LEG(i, ds.LG_LOCATION), ds.NONE);
-    const f = leg8(i, ds.LG_FLEET);
+    legion.location = ds.NONE;
+    const f = legion.fleet;
     if (f != ds.NONE) {
-        var fleet = data_import.get_fleet(leg8(i, ds.LG_FLEET));
+        var fleet = data_import.get_fleet(legion.fleet);
         fleet.remove_legion();
         data_import.write_fleet(f, fleet);
-        E.dsW8(ds.LEG(i, ds.LG_FLEET), ds.NONE);
+        legion.fleet = ds.NONE;
     }
+    data_import.write_legion(i, legion);
 }
 
 /// Gives legion i a random available commander.
 pub fn assignCommander(i: i32) void { // root 0x4731
-    if (E.legionType(i) == .none) return;
+    var legion = data_import.get_legion(i);
+    if (legion.get_type() == .none) return;
     var cand: [ds.N_COMMANDERS]u8 = undefined;
     var n: usize = 0;
     var cm: u8 = 0;
@@ -197,12 +196,13 @@ pub fn assignCommander(i: i32) void { // root 0x4731
     if (n == 0) return; // (the original reads garbage here)
     const chosen = cand[@intCast(E.rng(@intCast(n)))];
     var commander = data_import.get_commander(chosen);
-    E.dsW8(ds.LEG(i, ds.LG_COMMANDER), chosen);
+    legion.commander = chosen;
+    data_import.write_legion(i, legion);
     commander.set_commander_status(.serving);
     data_import.write_commander(chosen, commander);
     var b: E.Text(160) = .{};
     _ = b.append(strAt(commander.name_pointer)).append(text_import.get_fixed_string(sttx.STR_IS_ASSIGNED_TO_COMMAND))
-        .append(roman(leg8(i, ds.LG_NUMBER))).append(E.dsStr(ds.LEG(i, ds.LG_NAME)));
+        .append(roman(legion.number)).append(&legion.get_name());
     E.messageBox(b.z());
 }
 
@@ -215,8 +215,9 @@ pub fn fleetLoad(f: i32, i: i32, cav: *u32, inf: *u32) i32 {
     while (t < ds.N_SHIP_TYPES) : (t += 1) cap +%= @as(u32, fleet.get_ship_number(@intCast(t))) * E.dsU8(ds.SHIP_CAPACITY + t);
     var room: u32 = @min(cap, ds.MAX_ON_BOARD);
     var left: u32 = 0;
-    cav.* = E.dsU16(ds.LEG(i, ds.LG_CAV));
-    inf.* = E.dsU16(ds.LEG(i, ds.LG_INF));
+    const legion = data_import.get_legion(i);
+    cav.* = legion.cavalry;
+    inf.* = legion.infantry;
     if (@as(u16, @truncate(cav.* *% ds.CAV_SPACE)) >= room) {
         left = cav.* -% room / ds.CAV_SPACE;
         cav.* = room / ds.CAV_SPACE;
@@ -285,7 +286,9 @@ pub fn fleetRetreat(f: i32) void {
         fleet.set_status(.moved);
         data_import.write_fleet(f, fleet);
         if (fleet.has_legion()) {
-            E.dsW8(ds.LEG(fleet.legion, ds.LG_LOCATION), @intCast(n));
+            var legion = data_import.get_legion(fleet.legion);
+            legion.location = @intCast(n);
+            data_import.write_legion(fleet.legion, legion);
         }
 
         return;
@@ -317,10 +320,11 @@ fn revolt(p: i32) void {
 
     var i: i32 = 0;
     while (i < ds.N_LEGIONS) : (i += 1) {
-        if (leg8(i, ds.LG_LOCATION) != p) continue;
+        const legion = data_import.get_legion(i);
+        if (legion.location != p) continue;
         var b: E.Text(256) = .{};
         _ = b.append(strAt(MSG_REBELLION_IN)).append(provName(p)).append(strAt(MSG_REBELLION_END))
-            .append(roman(leg8(i, ds.LG_NUMBER))).append(E.dsStr(ds.LEG(i, ds.LG_NAME))).append(strAt(MSG_MEETS_REBELS));
+            .append(roman(legion.number)).append(&legion.get_name()).append(strAt(MSG_MEETS_REBELS));
         E.messageBox(b.z()); // "A Rebellion in ...!!"
         if (battleLand(p, i, ds.REBELS) != 0) {
             province.set_province_status(.occupied);
@@ -461,19 +465,22 @@ fn enemyMove(e: i32) void { // root 0x4F47
     }
     const G = ds.GARRISON;
     if (to == ds.ITALIA) { // Rome's own garrison, legion record 12
-        E.dsW8(ds.LEG(G, ds.LG_COURAGE), data_import.get_province(ds.ITALIA).courage);
-        E.setLegionType(G, .army);
-        E.dsW8(ds.LEG(G, ds.LG_FLEET), ds.NONE);
-        E.dsW8(ds.LEG(G, ds.LG_NUMBER), 0);
-        E.dsW8(ds.LEG(G, ds.LG_LOCATION), 0);
-        E.setLegionStatus(G, .ready);
-        E.dsW8(ds.LEG(G, ds.LG_MET_ELEPHANTS), 0);
-        E.dsW8(ds.LEG(G, ds.LG_HOME), 0);
+        var legion = data_import.get_legion(G);
+        legion.courage = data_import.get_province(ds.ITALIA).courage;
+        legion.set_type(.army);
+        legion.remove_fleet();
+        legion.number = 0;
+        legion.location = 0;
+        legion.set_status(.ready);
+        legion.met_elephants = 0;
+        legion.home = 0;
+        data_import.write_legion(G, legion);
     }
     var i: i32 = 0;
     while (i < ds.N_LEGIONS) : (i += 1) {
-        if (E.legionType(i) == .none or leg8(i, ds.LG_LOCATION) != to) continue;
-        battleMessage(e, to, leg8(i, ds.LG_NUMBER), E.dsStr(ds.LEG(i, ds.LG_NAME)));
+        const legion = data_import.get_legion(i);
+        if (legion.get_type() == .none or legion.location != to) continue;
+        battleMessage(e, to, legion.number, &legion.get_name());
         if (battleLand(to, i, e) != 0) {
             enemy.active = 0;
             data_import.write_enemy(e, enemy);
@@ -482,16 +489,19 @@ fn enemyMove(e: i32) void { // root 0x4F47
     }
     var italia = data_import.get_province(ds.ITALIA);
     if (to == ds.ITALIA and active(e) and italia.status != @intFromEnum(ds.ProvinceStatus.free)) {
+        var legion = data_import.get_legion(G);
         var b: E.Text(160) = .{};
         _ = b.append(text_import.get_fixed_string(sttx.STR_THE_MARAUDING_ARMY_OF)).append(provName(enemy.home)).append(text_import.get_fixed_string(sttx.STR_MEETS_THE_ROMAN_GARRISON));
         E.messageBox(b.z()); // "The Marauding Army of ... Meets the Roman Garrison"
-        const cmd = leg8(G, ds.LG_COMMANDER);
+        const cmd = legion.commander;
         if (cmd == ds.NONE or data_import.get_commander(cmd).get_commander_status() == .serving) assignCommander(G);
-        E.dsW16(ds.LEG(G, ds.LG_INF), italia.native_infantry);
-        E.dsW16(ds.LEG(G, ds.LG_CAV), italia.native_cavalry);
+        legion.infantry = italia.native_infantry;
+        legion.cavalry = italia.native_cavalry;
+        data_import.write_legion(G, legion);
         if (battleLand(0, G, e) != 0) {
-            italia.native_infantry = E.dsU16(ds.LEG(G, ds.LG_INF));
-            italia.native_cavalry = E.dsU16(ds.LEG(G, ds.LG_CAV));
+            legion = data_import.get_legion(G);
+            italia.native_infantry = legion.infantry;
+            italia.native_cavalry = legion.cavalry;
             data_import.write_province(ds.ITALIA, italia);
             enemy.active = 0;
             data_import.write_enemy(e, enemy);
@@ -500,7 +510,7 @@ fn enemyMove(e: i32) void { // root 0x4F47
     if (!active(e)) return;
     i = 0;
     while (i < ds.N_LEGIONS) : (i += 1) {
-        if (leg8(i, ds.LG_LOCATION) == to) legionDestroy(i);
+        if (data_import.get_legion(i).location == to) legionDestroy(i);
     }
     enemy.location = @intCast(to);
     data_import.write_enemy(e, enemy);
@@ -632,8 +642,10 @@ fn storm(pct: u32) u32 { // events 0/1: ships lost at sea
         var inf: u32 = 0;
         data_import.write_fleet(f, fleet);
         _ = fleetLoad(f, i, &cav, &inf); // men who no longer fit are lost
-        E.dsW16(ds.LEG(i, ds.LG_CAV), @truncate(cav));
-        E.dsW16(ds.LEG(i, ds.LG_INF), @truncate(inf));
+        var legion = data_import.get_legion(i);
+        legion.cavalry = @truncate(cav);
+        legion.infantry = @truncate(inf);
+        data_import.write_legion(i, legion);
         if (left != 0) {
             fleet.men_per_ship = @truncate(@as(u32, @as(u16, @truncate(cav *% ds.CAV_SPACE +% inf))) / left);
             data_import.write_fleet(f, fleet);
@@ -664,16 +676,18 @@ fn randomEvent(income: u32) void {
         var any = false;
         var i: i32 = 0;
         while (i < ds.N_LEGIONS) : (i += 1) {
-            if (E.legionType(i) != .none) any = true;
+            if (data_import.get_legion(i).get_type() != .none) any = true;
         }
         if (!any) return;
-        const loc = leg8(0, ds.LG_LOCATION);
+        const loc = data_import.get_legion(0).location;
         if (loc >= ds.N_LOCATIONS) return; // (in the original legion 0 may not exist)
         i = 0;
         while (i < ds.N_LEGIONS) : (i += 1) {
-            if (leg8(i, ds.LG_LOCATION) == loc) {
-                const inf = E.dsU16(ds.LEG(i, ds.LG_INF));
-                E.dsW16(ds.LEG(i, ds.LG_INF), inf - inf / 10);
+            var legion = data_import.get_legion(i);
+            if (legion.location == loc) {
+                const inf = legion.infantry;
+                legion.infantry = inf - inf / 10;
+                data_import.write_legion(i, legion);
             }
         }
         _ = b.append(strAt(MSG_DISEASE)).append(provName(loc)).append(strAt(MSG_TENTH_MAN));
@@ -723,13 +737,18 @@ pub fn endTurn() void {
     }
     var i: i32 = 0;
     while (i < ds.N_LEGIONS) : (i += 1) { // legions rest and recruit
-        if (E.legionType(i) == .none) continue;
-        E.setLegionStatus(i, .ready);
-        E.dsW8(ds.LEG(i, ds.LG_COURAGE), u8of(addCap(leg8(i, ds.LG_COURAGE), 2, 99)));
-        if (leg8(i, ds.LG_FLEET) != ds.NONE) continue;
-        const ty: u32 = @intFromEnum(E.legionType(i));
-        E.dsW16(ds.LEG(i, ds.LG_INF), u16of(addCap(E.dsS16(ds.LEG(i, ds.LG_INF)), 100, E.dsS16(ds.LEGION_MAX_INF + 2 * ty))));
-        if (E.legionType(i) != .infantry) E.dsW16(ds.LEG(i, ds.LG_CAV), u16of(addCap(E.dsS16(ds.LEG(i, ds.LG_CAV)), 10, E.dsS16(ds.LEGION_MAX_CAV + 2 * ty))));
+        var legion = data_import.get_legion(i);
+        if (legion.get_type() == .none) continue;
+        legion.set_status(.ready);
+        legion.courage = @intCast(addCap(legion.courage, 2, 99));
+        data_import.write_legion(i, legion);
+        if (legion.fleet != ds.NONE) continue;
+        const ty: u32 = legion.type;
+        legion.infantry = @intCast(addCap(legion.infantry, 100, E.dsS16(ds.LEGION_MAX_INF + 2 * ty)));
+        if (legion.get_type() != .infantry) {
+            legion.cavalry = @intCast(addCap(legion.cavalry, 10, E.dsS16(ds.LEGION_MAX_CAV + 2 * ty)));
+        }
+        data_import.write_legion(i, legion);
     }
     var f: i32 = 0;
     while (f < ds.N_ROMAN_FLEETS) : (f += 1) {

@@ -752,8 +752,9 @@ fn makeUnits(atotal: i32, per: i32, t: UnitType, facing: u8, side: u8, courage: 
 
 /// Builds both armies from the legion and the enemy record; false if they do not fit.
 fn makeArmies(legion: i32) bool { // 0xC183
-    const inf: u32 = E.dsU16(ds.LEG(legion, ds.LG_INF));
-    const cav: u32 = E.dsU16(ds.LEG(legion, ds.LG_CAV));
+    const legion_strct = data_import.get_legion(legion);
+    const inf: u32 = legion_strct.infantry;
+    const cav: u32 = legion_strct.cavalry;
     var per: u32 = E.dsU16(MEN_PER_COHORT + 2 * @as(u32, E.difficulty(.land)));
     per = @min(@max(per, (inf + 11) / 12), COHORT_MAX);
     const en: u32 = (@as(u32, A.eleph) + 19) / 20 + 1 + (@as(u32, A.cav) + 149) / 150 + (@as(u32, A.inf) + 499) / 500;
@@ -765,7 +766,7 @@ fn makeArmies(legion: i32) bool { // 0xC183
     U = @splat(.{});
     S = @splat(0);
     s_next_unit = 1;
-    const cr: i32 = E.dsU8(ds.LEG(legion, ds.LG_COURAGE));
+    const cr: i32 = legion_strct.courage;
     makeUnits(@intCast(cav), CAV_PER_UNIT, .cavalry, 3, 0, cr);
     makeUnits(@intCast(inf), @intCast(per), .infantry, 3, 0, cr);
     s_general = s_next_unit;
@@ -1438,10 +1439,12 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
             if (u.type == .infantry) ei += men;
         }
     }
-    const rlost: u32 = @as(u16, @truncate(@as(u32, E.dsU16(ds.LEG(legion, ds.LG_INF))) +% E.dsU16(ds.LEG(legion, ds.LG_CAV)) -% ri -% rc));
+    var legion_strct = data_import.get_legion(legion);
+    const rlost: u32 = @as(u16, @truncate(@as(u32, legion_strct.infantry) +% legion_strct.cavalry -% ri -% rc));
     const rleft = ri + rc;
-    E.dsW16(ds.LEG(legion, ds.LG_CAV), @truncate(rc));
-    E.dsW16(ds.LEG(legion, ds.LG_INF), @truncate(ri));
+    legion_strct.cavalry = @truncate(rc);
+    legion_strct.infantry = @truncate(ri);
+    data_import.write_legion(legion, legion_strct);
     const elost: u32 = @as(u16, @truncate(@as(u32, A.eleph) -% ei -% ee -% ec +% A.inf +% A.cav));
     const eleft = ei + ec;
     A.cav = @truncate(ec);
@@ -1449,8 +1452,8 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
     A.inf = @truncate(ei);
     if (won) {
         A.active = 0;
-        const cr = E.dsU8(ds.LEG(legion, ds.LG_COURAGE));
-        E.dsW8(ds.LEG(legion, ds.LG_COURAGE), if (cr > 0x5E) 0x63 else cr + 5);
+        const cr = legion_strct.courage;
+        legion_strct.courage = if (cr > 0x5E) 0x63 else cr + 5;
         if (loc == A.home) { // rebels go back to work
             var province = data_import.get_province(loc);
             province.manpower = @min(province.population, eleft);
@@ -1465,15 +1468,16 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
                 data_import.write_province(nb, province);
             }
         }
-    } else if (E.dsU16(ds.LEG(legion, ds.LG_CAV)) == 0 and E.dsU16(ds.LEG(legion, ds.LG_INF)) == 0) {
+    } else if (legion_strct.cavalry == 0 and legion_strct.infantry == 0) {
         E.legionDestroy(legion);
     } else {
-        const cr: i32 = E.dsU8(ds.LEG(legion, ds.LG_COURAGE));
-        E.dsW8(ds.LEG(legion, ds.LG_COURAGE), b8(@max(cr - 5, 0)));
+        const cr: i32 = legion_strct.courage;
+        legion_strct.courage = @intCast(@max(cr - 5, 0));
     }
+    data_import.write_legion(legion, legion_strct);
 
     var legname: E.Text(40) = .{};
-    _ = legname.append(E.roman(E.dsU8(ds.LEG(legion, ds.LG_NUMBER)))).append(E.dsStr(ds.LEG(legion, ds.LG_NAME)));
+    _ = legname.append(E.roman(legion_strct.number)).append(&legion_strct.get_name());
     const lname = legname.z();
     if (won) E.dsW16(ds.VICTORIES, E.dsU16(ds.VICTORIES) +% 1);
     const S_ = E.dsStr;
@@ -1502,7 +1506,7 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
     add32(ds.ROMAN_LOSSES, rlost);
     add32(ds.ENEMY_LOSSES, elost);
     E.uiWaitClick();
-    if (data_import.get_commander(s_cmd).get_commander_status() == .dead and E.legionType(legion) != .none) E.assignCommander(legion);
+    if (data_import.get_commander(s_cmd).get_commander_status() == .dead and legion_strct.get_type() != .none) E.assignCommander(legion);
     return won;
 }
 
@@ -1543,7 +1547,8 @@ fn battleFrame(frame: i32) void {
 pub fn landBattle(loc: i32, legion: i32, enemy: i32) i32 {
     var won = false;
     E.musicStop();
-    s_cmd = E.dsU8(ds.LEG(legion, ds.LG_COMMANDER));
+    var legion_strct = data_import.get_legion(legion);
+    s_cmd = legion_strct.commander;
     if (s_cmd >= ds.N_COMMANDERS) s_cmd = 0;
     E.dsW16(ds.BATTLES, E.dsU16(ds.BATTLES) +% 1);
     if (enemy == ds.REBELS) { // rebels: the province's own army
@@ -1577,8 +1582,11 @@ pub fn landBattle(loc: i32, legion: i32, enemy: i32) i32 {
         freeAll();
     }
     if (!setup(loc, legion)) return 0;
-    s_eleph_panic = .{ E.dsU8(ds.LEG(legion, ds.LG_MET_ELEPHANTS)) == 0, false };
-    if (A.eleph != 0) E.dsW8(ds.LEG(legion, ds.LG_MET_ELEPHANTS), 0xFF);
+    s_eleph_panic = .{ legion_strct.met_elephants == 0, false };
+    if (A.eleph != 0) {
+       legion_strct.met_elephants = 0xFF;
+    }
+    data_import.write_legion(legion, legion_strct);
     s_moved = .{ 0, 0 };
     s_idle = .{ 0, 0 };
     if (E.dsU8(ds.MUSIC_ON) == ds.NONE) { // fanfare first

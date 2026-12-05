@@ -15,6 +15,7 @@ pub const N_LAND_ENEMIES = 11;
 pub const N_NEIGHBOURS = 8;
 pub const N_RANK_STEPS = 8; // thresholds at RANK_THRESHOLDS
 pub const N_SHIP_TYPES = 3;
+pub const N_DIFF = 4;
 
 pub const DGROUP_SIZE = 0x10000; // the whole 64 KB data segment
 pub const NONE = 0xFF; // empty record / no legion, fleet, commander
@@ -27,47 +28,29 @@ pub const REBELS = 0xFF; // land_battle enemy: the rebels of the province
 pub const ITALIA = 0; // province ids (record order, see PROVINCE_NAMES)
 pub const CARTHAGO = 1;
 pub const AEGYPTUS = 2;
-/// PV_STATUS: how a province stands with Rome, in promotion order (the game also uses the
-/// number: wealth, popularity).
-pub const ProvinceStatus = enum(u8) { free, occupied, ally, colony, citizens, _ };
+
 pub const LEVEL_STEP = 25; // courage, morale: 4 levels of 25 (COURAGE_NAMES, MORALE_NAMES)
 pub const MORALE_RESTLESS = 2;
 pub const MORALE_CONTENT = 3; // highest morale level
-/// PV_TRIBUTE, PV_TRIBUTE_MAX, TRIBUTE_POLICY: the share of a province's wealth Rome takes.
-pub const Tribute = enum(u8) { none, quarter, half, three_quarters, all, _ };
-/// LG_STATUS, FL_STATUS: what a legion or fleet did this turn (none: an empty fleet record).
-pub const UnitStatus = enum(u8) { ready, moved, forming, none = NONE, _ };
-/// LG_TYPE (none: an empty legion record).
-pub const LegionType = enum(u8) { infantry, cavalry, army, none = NONE, _ }; // army: consular army
+
 pub const RANK_TRIBUNE = 2; // may raise cavalry
 pub const RANK_CONSUL = 6; // may raise consular armies
 pub const RANK_CAESAR = 8; // end of the game
 pub const PRESTIGE_MAX = 0x100;
-/// The four games with their own difficulty level (DIFFICULTY[game]).
-pub const Game = enum(u8) { land, race, gladiators, naval };
-pub const N_DIFF = 4;
+
 pub const DIFF_MIXED = 4; // name index "Fine Tuning", shown when the four differ
 pub const SCREEN_FILL = 0x74; // the value of DS:0x6344 (MCGA): lower part of province screens
 pub const PANEL_COLOR = 0x1A; // the value of DS:0x6346 (MCGA): panel background
 pub const ERASE_COLOR = 0x10C; // the value of DS:0x6348 (MCGA): fg 12 via LUT 1 = panel colour
-pub const PROVINCES = 0x526C;
 
+pub const PROVINCES = 0x526C;
 pub const LEGIONS = 0x1918;
-pub const LG_NAME = 0x00; // 6-byte string, " Ital" ...
-pub const LG_INF = 0x06; // u16
-pub const LG_CAV = 0x08; // u16
-pub const LG_NUMBER = 0x0A; // u8 shown as a Roman number, 1-LEGION_NO_MAX
+pub const FLEETS = 0x110E;
+pub const ENEMIES = 0xC112;
+pub const COMMANDERS = 0x1A1C;
+
 pub const LEGION_NO_MAX = 50;
 pub const MIN_RECRUITS = 100; // manpower needed to raise a legion
-pub const LG_COURAGE = 0x0B; // u8 courage / training, +2 a year
-pub const LG_LOCATION = 0x0C; // u8
-pub const LG_TYPE = 0x0D; // u8 LegionType
-pub const LG_STATUS = 0x0E; // u8 UnitStatus
-pub const LG_MET_ELEPHANTS = 0x0F; // u8 0xFF after a battle against elephants
-pub const LG_COMMANDER = 0x10; // u8
-pub const LG_FLEET = 0x11; // u8 fleet carrying it or NONE
-pub const LG_HOME = 0x12; // u8 province where it was raised
-pub const FLEETS = 0x110E;
 
 pub const SHIP_CAPACITY = 0x8EDE; // u8 men per ship, by type {50, 100, 200}
 pub const MAX_ON_BOARD = 10000; // most men a fleet carries
@@ -76,17 +59,25 @@ pub const FIRST_ENEMY_FLEET = 3;
 pub const ENEMY_FLEET_TYPE = 0x3D90; // u16 ship type per enemy fleet (3-5)
 pub const ENEMY_FLEET_MAX = 0x3D96; // u16 most ships per enemy fleet
 pub const FIRST_FLEET_CREW = N_LAND_ENEMIES; // enemy army 11 + k = the crew of enemy fleet 3 + k
-pub const ENEMIES = 0xC112;
-pub const COMMANDERS = 0x1A1C;
+
 /// EN_TYPE: where an enemy army goes.
 pub const EnemyType = enum(u8) { to_rome, wanders, _ };
-
-
 pub const CommanderStatus = enum(u8) {
     serving = 0,
     available = 1,
     dead = 2
 };
+/// The four games with their own difficulty level (DIFFICULTY[game]).
+pub const Game = enum(u8) { land, race, gladiators, naval };
+/// PV_TRIBUTE, PV_TRIBUTE_MAX, TRIBUTE_POLICY: the share of a province's wealth Rome takes.
+pub const Tribute = enum(u8) { none, quarter, half, three_quarters, all, _ };
+/// LG_STATUS, FL_STATUS: what a legion or fleet did this turn (none: an empty fleet record).
+pub const UnitStatus = enum(u8) { ready, moved, forming, none = NONE, _ };
+/// LG_TYPE (none: an empty legion record).
+pub const LegionType = enum(u8) { infantry, cavalry, army, none = NONE, _ }; // army: consular army
+/// PV_STATUS: how a province stands with Rome, in promotion order (the game also uses the
+/// number: wealth, popularity).
+pub const ProvinceStatus = enum(u8) { free, occupied, ally, colony, citizens, _ };
 
 pub const MENU_X0 = 0; // s16
 pub const MENU_Y0 = 2;
@@ -265,13 +256,33 @@ pub const legion_struct = packed struct {
         return @enumFromInt(self.type);
     }
 
-    pub fn set_type(self: *const @This(), legion_type: LegionType) void {
+    pub fn set_type(self: *@This(), legion_type: LegionType) void {
         self.type = @intFromEnum(legion_type);
     }
 
+    pub fn get_name(self: *const @This()) [6]u8 {
+        return .{self.name0, self.name1, self.name2, self.name3, self.name4, 0};
+    }
 
-    pub fn remove_fleet(self: *const @This()) void {
+    pub fn remove_fleet(self: *@This()) void {
         self.fleet = NONE;
+    }
+
+    pub fn get_status(self: *const @This()) UnitStatus {
+        return @enumFromInt(self.status);
+    }
+
+    pub fn set_status(self: *@This(), status: UnitStatus) void {
+        self.status = @intFromEnum(status);
+    }
+
+    pub fn set_name(self: *@This(), name: []const u8) void {
+        self.name0 = name[0];
+        self.name1 = name[1];
+        self.name2 = name[2];
+        self.name3 = name[3];
+        self.name4 = name[4];
+        self.name5 = name[5];
     }
 
 };
@@ -356,8 +367,6 @@ pub const enemy_struct = packed struct {
     }
 };
 
-
 // ---- record and table addresses ----
-pub fn LEG(i: i32, f: u32) u32 { return LEGIONS +% 20 *% @as(u32, @intCast(i)) +% @as(u32, @intCast(f)); }
 pub fn LOC_X(l: i32) u32 { return LOC_XY +% 4 *% @as(u32, @intCast(l)); }
 pub fn LOC_Y(l: i32) u32 { return LOC_XY +% 2 +% 4 *% @as(u32, @intCast(l)); }

@@ -324,7 +324,8 @@ fn notPorted(what: []const u8) bool {
 fn legionIn(p: i32) bool {
     var i: i32 = 0;
     while (i < ds.N_LEGIONS) : (i += 1) {
-        if (E.legionType(i) != .none and E.dsU8(ds.LEG(i, ds.LG_LOCATION)) == p) return true;
+        const legion = data_import.get_legion(i);
+        if (legion.get_type() != .none and legion.location == p) return true;
     }
     return false;
 }
