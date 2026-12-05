@@ -1,7 +1,7 @@
 # Builds OpenCent on every push and pull request, and publishes a GitHub release for a tag v<version>.
 # Downloads: opencent-<arch>-<os>.tar.gz / .zip (see .github/package.sh).
 # The game files are not public, so only the type check and the builds run here; the regression
-# tests (tests/regress.sh) need the original game and run locally.
+# tests (tests/regress.py) need the original game and run locally.
 name: Build
 
 on:
