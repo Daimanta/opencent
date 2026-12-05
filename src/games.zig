@@ -22,9 +22,9 @@ pub fn romeGames() bool {
     const turn = E.dsU16(ds.TURNS);
     if (r == .race) {
         if (E.dsU16(ds.LAST_RACE_TURN) == turn) {
-            E.messageBox(text_import.get_fixed_string(sttx.STR_ONLY_ONE_RACE_PER_TURN));
+            E.messageBox(text_import.get_fixed_string(.only_one_race_per_turn));
         } else if (E.dsU16(ds.TALENTS) < RACE_MIN_TALENTS) {
-            E.messageBox(text_import.get_fixed_string(sttx.STR_YOU_CANNOT_AFFORD_TO_ENTER_A));
+            E.messageBox(text_import.get_fixed_string(.you_cannot_afford_to_enter_a));
         } else {
             E.chariotRace();
             held = true;
@@ -32,11 +32,11 @@ pub fn romeGames() bool {
     } else if (r == .gladiators) {
         if (E.dsU16(ds.AMPHITHEATRE) == 0) {
             if (E.dsU16(ds.TALENTS) < AMPHITHEATRE_COST) {
-                E.messageBox(text_import.get_fixed_string(sttx.STR_YOU_NEED_AN_AMPHITHEATRE_AND));
+                E.messageBox(text_import.get_fixed_string(.you_need_an_amphitheatre_and));
                 r = .cancel;
             } else {
                 E.menuDim(M_GAMES);
-                if (E.yesNo(text_import.get_fixed_string(sttx.STR_YOU_NEED_AN_AMPHITHEATRE))) {
+                if (E.yesNo(text_import.get_fixed_string(.you_need_an_amphitheatre))) {
                     E.dsW16(ds.TALENTS, E.dsU16(ds.TALENTS) - AMPHITHEATRE_COST);
                     E.dsW16(M_GAMES + ds.MENU_MODE, C.MENU_MARKERS_ON);
                     E.dsW16(ds.AMPHITHEATRE, C.FLAG_ON);
@@ -48,7 +48,7 @@ pub fn romeGames() bool {
                 }
             }
         } else if (E.dsU16(ds.LAST_SHOW_TURN) == turn) {
-            E.messageBox(text_import.get_fixed_string(sttx.STR_ONLY_ONE_SHOW_PER_TURN));
+            E.messageBox(text_import.get_fixed_string(.only_one_show_per_turn));
         } else {
             E.gladiatorShow();
             held = true;

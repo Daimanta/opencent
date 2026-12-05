@@ -44,7 +44,7 @@ fn loadAssets() bool {
 
 /// Draws a sprite of the `init` set at a location's map coordinates (LOC_XY).
 fn drawAtLocation(frame: i32, loc: i32) void {
-    E.gfxDrawPic(E.uiSprite(frame), E.dsS16(ds.LOC_X(loc)), E.dsS16(ds.LOC_Y(loc)));
+    E.gfxDrawPic(E.uiSprite(frame), C.LOCATION_XY[@intCast(loc)].x, C.LOCATION_XY[@intCast(loc)].y);
 }
 
 /// Draws the year box: "275 BC" counting down, then AD.
@@ -67,7 +67,7 @@ fn drawEndTurn() void { // root 0x4AC6
     const y0: i32 = E.dsS16(RECT_END + 2);
     E.gfxBevelBox(C.PANEL_COLOR, x0, y0, E.dsS16(RECT_END + 4), E.dsS16(RECT_END + 6));
     G.g_text_color = E.COL_WHITE;
-    E.textDraw(text_import.get_fixed_string(sttx.STR_END_TURN), x0 + 5, y0 + 4);
+    E.textDraw(text_import.get_fixed_string(.end_turn), x0 + 5, y0 + 4);
 }
 
 /// Draws the Roman and enemy fleets on their seas.
@@ -206,7 +206,7 @@ pub fn mapRun() i32 {
                 if (E.optionsMenu()) return 0;
                 redraw = true;
             },
-            'Q' => if (E.yesNo(text_import.get_fixed_string(sttx.STR_REALLY_QUIT_2))) return 0,
+            'Q' => if (E.yesNo(text_import.get_fixed_string(.really_quit_2))) return 0,
             'M' => redraw = true,
             'E' => E.endTurn(), // 0x09BA
             'P' => E.provinceList(), // 0x69F0

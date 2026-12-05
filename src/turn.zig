@@ -100,7 +100,7 @@ pub fn prestige(d: i32) void { // root 0x7354
 /// Roman).
 fn rankUpdate() void { // root 0x7302
     var i: u32 = 0;
-    while (i < C.RANK_CAESAR and E.dsS16(ds.RANK_THRESHOLDS + 2 * i) < E.dsS16(ds.PRESTIGE)) i += 1;
+    while (i < C.RANK_CAESAR and C.RANK_THRESHOLDS[i] < E.dsS16(ds.PRESTIGE)) i += 1;
     if (E.dsU8(ds.RANK) < i) E.dsW8(ds.RANK, @intCast(i));
     if (E.dsU8(ds.RANK) == C.RANK_CAESAR) { // Caesar needs every province
         var p: i32 = 0;
@@ -118,7 +118,7 @@ var s_roman: E.Text(24) = .{}; // DS:0xC072
 /// Formats n (0-999) as a Roman numeral.
 pub fn roman(n: u32) []const u8 { // root 0x675C -> DS:0xC072
     s_roman = .{};
-    if (n > ROMAN_MAX) return s_roman.append(text_import.get_fixed_string(sttx.STR_OOPS)).z();
+    if (n > ROMAN_MAX) return s_roman.append(text_import.get_fixed_string(.oops)).z();
     return s_roman.append(strAt(ROMAN_HUNDREDS + 2 * (n / 100))).append(strAt(ROMAN_TENS + 2 * (n / 10 % 10)))
         .append(strAt(ROMAN_ONES + 2 * (n % 10))).z();
 }
@@ -126,7 +126,7 @@ pub fn roman(n: u32) []const u8 { // root 0x675C -> DS:0xC072
 /// Distance of a location to Rome (provinces and seas have separate tables).
 fn distToRome(loc: i32) i32 { // province +0x1E, seas DS:0x3D55
     const province = data_import.get_province(loc);
-    return if (loc < C.FIRST_SEA) province.dist_rome else E.dsU8(ds.SEA_DIST_ROME + @as(u32, @intCast(loc)));
+    return if (loc < C.FIRST_SEA) province.dist_rome else C.SEA_DIST_ROME[@intCast(loc - C.FIRST_SEA)];
 }
 
 /// Popularity after losing a province: |(5 - status) * pop| / 4 (0x0D38, 0x5195).
@@ -203,7 +203,7 @@ pub fn assignCommander(i: i32) void { // root 0x4731
     commander.set_commander_status(.serving);
     data_import.write_commander(chosen, commander);
     var b: E.Text(160) = .{};
-    _ = b.append(E.dsStr(commander.name_pointer)).append(text_import.get_fixed_string(sttx.STR_IS_ASSIGNED_TO_COMMAND))
+    _ = b.append(E.dsStr(commander.name_pointer)).append(text_import.get_fixed_string(.is_assigned_to_command))
         .append(roman(legion.number)).append(legion.get_name());
     E.messageBox(b.z());
 }
@@ -214,7 +214,7 @@ pub fn fleetLoad(f: i32, i: i32, cav: *u32, inf: *u32) i32 {
     var cap: u32 = 0;
     var t: u32 = 0;
     const fleet = data_import.get_fleet(f);
-    while (t < C.N_SHIP_TYPES) : (t += 1) cap +%= @as(u32, fleet.get_ship_number(@intCast(t))) * E.dsU8(ds.SHIP_CAPACITY + t);
+    while (t < C.N_SHIP_TYPES) : (t += 1) cap +%= @as(u32, fleet.get_ship_number(@intCast(t))) * C.SHIP_CAPACITY[t];
     var room: u32 = @min(cap, C.MAX_ON_BOARD);
     var left: u32 = 0;
     const legion = data_import.get_legion(i);
@@ -243,8 +243,8 @@ fn reformFleets(p: i32) void {
         fleet.set_ship_number(0, 0);
         fleet.set_ship_number(1, 0);
         fleet.set_ship_number(2, 0);
-        const ty: u32 = E.dsU16(ds.ENEMY_FLEET_TYPE + 2 * k);
-        fleet.set_ship_number(@intCast(ty), E.dsU16(ds.ENEMY_FLEET_MAX + 2 * k));
+        const ty: u32 = C.ENEMY_FLEET_TYPE[k];
+        fleet.set_ship_number(@intCast(ty), C.ENEMY_FLEET_MAX[k]);
         if (total == 0) {
             fleet.set_ship_number(@intCast(ty), fleet.get_ship_number(@intCast(ty)) / 5);
         }
@@ -271,11 +271,11 @@ pub fn battleNaval(f: i32, ef: i32, army: i32) E.NavalResult {
 pub fn fleetRetreat(f: i32) void {
     var fleet = data_import.get_fleet(f);
     const loc = fleet.sea;
-    const d = E.dsU8(ds.SEA_DIST_ROME + @as(u32, @intCast(loc)));
-    const neighbours = data_import.get_neighbours(loc);
+    const d = C.SEA_DIST_ROME[@intCast(loc - C.FIRST_SEA)];
+    const neighbours = C.NEIGHBOURS[@intCast(loc)];
     for (0..C.N_NEIGHBOURS) |k| {
         const n: u8 = neighbours[k];
-        if (n == C.NONE or n < C.FIRST_SEA or E.dsU8(ds.SEA_DIST_ROME + @as(u32, @intCast(n))) > d) continue;
+        if (n == C.NONE or n < C.FIRST_SEA or C.SEA_DIST_ROME[@intCast(n - C.FIRST_SEA)] > d) continue;
         var blocked = false;
         var e: i32 = C.FIRST_ENEMY_FLEET;
         while (e < C.N_FLEETS) : (e += 1) {
@@ -295,7 +295,7 @@ pub fn fleetRetreat(f: i32) void {
 
         return;
     }
-    E.messageBox(text_import.get_fixed_string(sttx.STR_YOUR_FLEET_HAS_NOWHERE_TO));
+    E.messageBox(text_import.get_fixed_string(.your_fleet_has_nowhere_to));
     fleet.set_status(.none);
     data_import.write_fleet(f, fleet);
     if (fleet.has_legion()) legionDestroy(fleet.legion); // also takes it off the fleet
@@ -424,7 +424,7 @@ fn enemyMove(e: i32) void { // root 0x4F47
     var cand: [C.N_NEIGHBOURS]i32 = undefined;
     var n: usize = 0;
     if (enemy.get_type() == .wanders) { // wanders to any neighbour
-        const neighbours = data_import.get_neighbours(loc);
+        const neighbours = C.NEIGHBOURS[@intCast(loc)];
         for (0..C.N_NEIGHBOURS) |k| {
             const nb: i32 = neighbours[k];
             if (nb != C.NONE) {
@@ -439,7 +439,7 @@ fn enemyMove(e: i32) void { // root 0x4F47
             return;
         }
         const d = distToRome(loc);
-        const neighbours = data_import.get_neighbours(loc);
+        const neighbours = C.NEIGHBOURS[@intCast(loc)];
         for (0..C.N_NEIGHBOURS) |k| {
             const nb: i32 = neighbours[k];
             if (nb != C.NONE and distToRome(nb) < d) {
@@ -493,7 +493,7 @@ fn enemyMove(e: i32) void { // root 0x4F47
     var italia = data_import.get_province(C.ITALIA);
     if (to == C.ITALIA and active(e) and italia.status != @intFromEnum(C.ProvinceStatus.free)) {
         var b: E.Text(160) = .{};
-        _ = b.append(text_import.get_fixed_string(sttx.STR_THE_MARAUDING_ARMY_OF)).append(provName(enemy.home)).append(text_import.get_fixed_string(sttx.STR_MEETS_THE_ROMAN_GARRISON));
+        _ = b.append(text_import.get_fixed_string(.the_marauding_army_of)).append(provName(enemy.home)).append(text_import.get_fixed_string(.meets_the_roman_garrison));
         E.messageBox(b.z()); // "The Marauding Army of ... Meets the Roman Garrison"
         const cmd = data_import.get_legion(G).commander;
         if (cmd == C.NONE or data_import.get_commander(cmd).get_commander_status() == .serving) assignCommander(G);
@@ -566,14 +566,14 @@ fn enemiesTurn() void { // root 0x4C44
         var fleet = data_import.get_fleet(f);
         const en: i32 = @intCast(C.FIRST_FLEET_CREW + k);
         if (fleet.get_status() == .none) continue;
-        const t: u32 = E.dsU16(ds.ENEMY_FLEET_TYPE + 2 * k);
+        const t: u32 = C.ENEMY_FLEET_TYPE[k];
         var enemy = data_import.get_enemy(en);
         var cap: u32 = @min(@as(u32, enemy.infantry) + 100, 8000);
-        if (fleet.get_ship_number(@intCast(t)) < E.dsU16(ds.ENEMY_FLEET_MAX + 2 * k)) {
+        if (fleet.get_ship_number(@intCast(t)) < C.ENEMY_FLEET_MAX[k]) {
             fleet.set_ship_number(@intCast(t), fleet.get_ship_number(@intCast(t)) +% 1);
         }
         const n_ships: u32 = fleet.get_ship_number(@intCast(t));
-        const men: u32 = @as(u16, @truncate(n_ships *% E.dsU8(ds.SHIP_CAPACITY + t)));
+        const men: u32 = @as(u16, @truncate(n_ships *% C.SHIP_CAPACITY[t]));
         cap = @min(cap, men);
         enemy.infantry = @truncate(cap);
         data_import.write_enemy(en, enemy);
@@ -593,7 +593,7 @@ fn gamesRequests() void {
     E.dsW8(ds.GAMES_CHANCE_ROME, u8of(addCap(s8(E.dsU8(ds.GAMES_CHANCE_ROME)), 5, 100)));
     E.dsW8(ds.GAMES_CHANCE_GOV, u8of(addCap(s8(E.dsU8(ds.GAMES_CHANCE_GOV)), 5, 100)));
     if (E.dsU16(ds.GAMES_WANTED_ROME) != 0) { // Rome wants games
-        if (data_import.get_province(C.ITALIA).get_province_status() == .citizens) E.messageBox(text_import.get_fixed_string(sttx.STR_THE_PEOPLE_OF_ROME_ARE_BORED));
+        if (data_import.get_province(C.ITALIA).get_province_status() == .citizens) E.messageBox(text_import.get_fixed_string(.the_people_of_rome_are_bored));
         return;
     }
     if (E.dsU16(ds.GAMES_WANTED_GOV) == 0) return;
@@ -619,7 +619,7 @@ fn gamesRequests() void {
     }
     if (E.dsU8(ds.GAMES_GOVERNOR) != 0) {
         var b: E.Text(200) = .{};
-        _ = b.append(text_import.get_fixed_string(sttx.STR_THE_GOVERNOR_OF)).append(provName(s8(E.dsU8(ds.GAMES_GOVERNOR)))).append(text_import.get_fixed_string(sttx.STR_REQUESTS_THAT_GAMES_BE_HELD));
+        _ = b.append(text_import.get_fixed_string(.the_governor_of)).append(provName(s8(E.dsU8(ds.GAMES_GOVERNOR)))).append(text_import.get_fixed_string(.requests_that_games_be_held));
         E.messageBox(b.z());
     } else E.dsW16(ds.GAMES_WANTED_GOV, 0);
 }
@@ -677,7 +677,7 @@ fn randomEvent(income: u32) void {
         if (lost == 0) return;
         _ = b.append(strAt(MSG_STORMS)).append(strAt(if (ev == EV_STORM_AT_SEA) MSG_CAUGHT else MSG_AT_ANCHOR)).d(lost).append(strAt(MSG_SHIPS_LOST));
     } else if (ev == EV_PROMOTION) { // the name of the next rank
-        _ = b.append(strAt(EVENT_TEXTS + 2 * ev)).append(strAt(ds.RANK_NAMES + 2 + 2 * @as(u32, E.dsU8(ds.RANK)))).append(text_import.get_fixed_string(sttx.STR_PERIOD));
+        _ = b.append(strAt(EVENT_TEXTS + 2 * ev)).append(strAt(ds.RANK_NAMES + 2 + 2 * @as(u32, E.dsU8(ds.RANK)))).append(text_import.get_fixed_string(.period));
     } else if (ev == EV_DISEASE) { // plague: always legion 0's location (rng(0))
         var any = false;
         var i: i32 = 0;
@@ -750,9 +750,9 @@ pub fn endTurn() void {
         data_import.write_legion(i, legion);
         if (legion.fleet != C.NONE) continue;
         const ty: u32 = legion.type;
-        legion.infantry = u16of(addCap(@as(i16, @bitCast(legion.infantry)), 100, E.dsS16(ds.LEGION_MAX_INF + 2 * ty)));
+        legion.infantry = u16of(addCap(@as(i16, @bitCast(legion.infantry)), 100, C.LEGION_MAX_INF[ty]));
         if (legion.get_type() != .infantry) {
-            legion.cavalry = u16of(addCap(@as(i16, @bitCast(legion.cavalry)), 10, E.dsS16(ds.LEGION_MAX_CAV + 2 * ty)));
+            legion.cavalry = u16of(addCap(@as(i16, @bitCast(legion.cavalry)), 10, C.LEGION_MAX_CAV[ty]));
         }
         data_import.write_legion(i, legion);
     }
@@ -857,7 +857,7 @@ pub fn gameOverCheck() bool {
         if (data_import.get_province(p).get_province_status() != .free) any = true;
     }
     if (!any) {
-        E.messageBox(text_import.get_fixed_string(sttx.STR_SIC_TRANSIT_GLORIA_MUNDI));
+        E.messageBox(text_import.get_fixed_string(.sic_transit_gloria_mundi));
         return true;
     }
     if (E.dsU8(ds.RANK) == C.RANK_CAESAR) { // ovl4 0xDF88: end summary

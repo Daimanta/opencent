@@ -13,9 +13,6 @@ pub const FLEETS = 0x110E;
 pub const ENEMIES = 0xC112;
 pub const COMMANDERS = 0x1A1C;
 
-pub const SHIP_CAPACITY = 0x8EDE; // u8 men per ship, by type {50, 100, 200}
-pub const ENEMY_FLEET_TYPE = 0x3D90; // u16 ship type per enemy fleet (3-5)
-pub const ENEMY_FLEET_MAX = 0x3D96; // u16 most ships per enemy fleet
 
 pub const MENU_X0 = 0; // s16
 pub const MENU_Y0 = 2;
@@ -78,26 +75,14 @@ pub const FLEET_NAMES = 0x1100; // u16 string pointers, by fleet
 pub const UNIT_STATUS_NAMES = 0x1B54; // "Ready", "Moved", "Forming"
 pub const COURAGE_NAMES = 0x7486; // by courage / 25
 pub const DIFFICULTY_NAMES = 0x0484; // "Galley Slave" ... "Emperor", then "Fine Tuning" (C.DIFF_MIXED)
-pub const RANK_THRESHOLDS = 0x594E; // s16 x 8: prestige needed for each rank
-pub const LEGION_MAX_INF = 0x1AAC; // s16 by legion type
-pub const LEGION_MAX_CAV = 0x1AB2; // s16 by legion type
-pub const LOC_XY = 0x1AB8; // s16 x, y per location (map coordinates of units)
-pub const NEIGHBOURS = 0x50EC; // u8 x 8 per location, C.NONE = unused
-pub const SEA_DIST_ROME = 0x3D55; // u8 by location (seas only)
-pub const CONTINUE_PROMPT = 0x3E40; // u16 pointer: "Click to continue" / "Hit any key to continue"
 pub const STATUS_NAMES = 0x57B2; // by C.ProvinceStatus: "not Roman", "Occupied", ...
 pub const MORALE_NAMES = 0x5734; // "Rebellious", "Angry", "Restless", "Content"
-pub const PROVINCE_ORDER = 0x5718; // u8 x 27: provinces in alphabetical order
 pub const RANK_NAMES = 0x5972; // by rank
 pub const LEGION_TYPE_NAMES = 0x1C64; // "Inf", "Cav", "Army"
 pub const PLUNDER_TOTAL = 0xC09A; // u32 talents gained by plundering (end summary)
-pub const RAISE_COST = 0x1EC8; // u8 talents to raise a legion, by type {20, 30, 60}
 pub const LEGION_NAMES = 0x1C2E; // string pointer per province: " Ital", " Gaul", ...
-pub const LEGION_LIMIT = 0x595E; // u8 legions allowed, by rank
-pub const FLEET_LIMIT = 0x5968; // u8 fleets allowed, by rank
-pub const SHIP_TYPES = 0x11EE; // 14 bytes per ship type: name, cost at +0x0D
+pub const SHIP_TYPES = 0x11EE; // 14 bytes per ship type: name (the cost at +0x0D is C.SHIP_COST)
 pub const SHIP_TYPE_SIZE = 14;
-pub const SHIP_COST_OFF = 0x0D;
 pub const MENU_UNIT_LIST = 0x1B7E; // the local legion / fleet list as a menu (rows 1-3)
 
 pub const province_struct = packed struct {
@@ -300,7 +285,3 @@ pub const enemy_struct = packed struct {
         return self.active != 0;
     }
 };
-
-// ---- record and table addresses ----
-pub fn LOC_X(l: i32) u32 { return LOC_XY +% 4 *% @as(u32, @intCast(l)); }
-pub fn LOC_Y(l: i32) u32 { return LOC_XY +% 2 +% 4 *% @as(u32, @intCast(l)); }

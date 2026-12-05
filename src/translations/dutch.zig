@@ -1,193 +1,176 @@
-const std = @import("std");
+//! Dutch texts. Every field of static.Text that is left out here stays English.
+
 const static = @import("static.zig");
 
-pub fn translate(offset: u32) []const u8 {
-    if (offset == static.STR_REALLY_QUIT_2) return "Echt stoppen?";
-    if (offset == static.STR_SIC_TRANSIT_GLORIA_MUNDI) return "Sic Transit Gloria Mundi\nHet Romeinse Rijk is gevallen";
-    if (offset == static.STR_DIFFICULTY_MENU) return " Moeilijkheidsmenu";
-    if (offset == static.STR_VERSION_1_00B_5_29_90) return "Versie 1.00B 5/29/90";
-    if (offset == static.STR_REALLY_QUIT) return "Echt stoppen?";
-    if (offset == static.STR_PERIOD) return ".";
-    if (offset == static.STR_THE_PEOPLE_OF_ROME_ARE_BORED) return "Het volk van Rome verveelt zich.\nDe burgers eisen een gladiatorenshow.";
-    if (offset == static.STR_THE_GOVERNOR_OF) return "De goeverneur van ";
-    if (offset == static.STR_REQUESTS_THAT_GAMES_BE_HELD) return "\nverzoekt om spelen te houden om\nhet volk te vermaken.  De eer van\nRome staat op het spel, en je moet\ntoegeven.";
-    if (offset == static.STR_SHIPS_SUFFIX) return " schepen";
-    if (offset == static.STR_NO_FLEETS_AT_RANK) return "Je kunt op deze rang geen\nvloot voeren";
-    if (offset == static.STR_NO_MORE_FLEETS_AT_RANK) return "Je kunt op deze rang geen\nvloot meer voeren";
-    if (offset == static.STR_THERE_IS_NO_OCEAN_HERE) return "Er is hier geen oceaan";
-    if (offset == static.STR_THE_ENEMY_FLEET_PREVENTS_ANY) return "De vijandelijke vloot\nvoorkomt alle scheepsbouw";
-    if (offset == static.STR_ALL_FLEETS_HAVE_BEEN_BUILT) return "Alle vloten zijn gebouwd";
-    if (offset == static.STR_COST) return "Kosten:";
-    if (offset == static.STR_AVAILABLE_TALENTS) return "Beschikbare talenten:";
-    if (offset == static.STR_TRIREMES_QUINQUEREMES) return "Triremen  Quinqueremen  Galjoenen   Legioen   Status";
-    if (offset == static.STR_FLEET_HAS_ALREADY_ACTED_THIS) return "Vloot heeft deze beurt\nal gehandeld";
-    if (offset == static.STR_ALL_FLEETS_HERE_HAVE_ACTED) return "Alle vloten hier hebben\ndeze beurt gehandeld";
-    if (offset == static.STR_SELECT_FLEET) return "Kies Vloot";
-    if (offset == static.STR_NONE) return "Geen";
-    if (offset == static.STR_COMPLETE_FLEET_LIST) return "Volledige Vlootlijst -- ";
-    if (offset == static.STR_ONLY_ONE_RACE_PER_TURN) return "Slechts Één Race Per Beurt";
-    if (offset == static.STR_YOU_CANNOT_AFFORD_TO_ENTER_A) return "Je kunt het je niet veroorloven\naan een wagenrace mee te doen.";
-    if (offset == static.STR_YOU_NEED_AN_AMPHITHEATRE_AND) return "Je hebt een amfitheater nodig\nen kunt er geen betalen.";
-    if (offset == static.STR_YOU_NEED_AN_AMPHITHEATRE) return "Je hebt een amfitheater nodig.\n50 Talenten uitgeven?";
-    if (offset == static.STR_ONLY_ONE_SHOW_PER_TURN) return "Slechts Één Show Per Beurt";
-    if (offset == static.STR_RANK) return "Rang: ";
-    if (offset == static.STR_TALENTS) return "\nTalenten: ";
-    if (offset == static.STR_ALL_LEGIONS_HAVE_BEEN_RAISED) return "Alle legioenen zijn geworven";
-    if (offset == static.STR_NO_MORE_LEGIONS_AT_RANK) return "Je kunt op deze rang geen\nlegioenen meer voeren";
-    if (offset == static.STR_LEGION_HAS_ALREADY_ACTED) return "Legioen heeft deze beurt\nal gehandeld";
-    if (offset == static.STR_ALL_LEGIONS_HERE_HAVE_ACTED) return "Alle legioenen hier hebben\ndeze beurt gehandeld";
-    if (offset == static.STR_LOCAL_LEGION_LIST) return "Lokale Legioenlijst";
-    if (offset == static.STR_YOU_DO_NOT_HAVE_ENOUGH) return "Je hebt niet genoeg\ntalenten om dat legioen te werven";
-    if (offset == static.STR_YOU_CANNOT_COMMAND_A_CAVALRY) return "Je kunt op deze rang geen\nCavalerielegioen voeren";
-    if (offset == static.STR_YOU_CANNOT_COMMAND_A_CONSULAR) return "Je kunt op deze rang geen \nConsulair Leger voeren";
-    if (offset == static.STR_CONSULAR_ARMIES_MAY_NOT_BE) return "Consulaire Legers\nkunnen niet worden opgewaardeerd";
-    if (offset == static.STR_HAS_BEEN_UPGRADED_TO_A_CONSULAR) return " is opgewaardeerd\ntot een Consulair Leger";
-    if (offset == static.STR_HAS_BEEN_UPGRADED_TO_A) return " is opgewaardeerd\ntot een Cavalerielegioen";
-    if (offset == static.STR_LEGION_IS_ALREADY_AT_FULL) return "Legioen is al\nop volle sterkte";
-    if (offset == static.STR_THERE_ARE_NOT_ENOUGH) return "Er zijn niet genoeg\nrekruten om een legioen te werven";
-    if (offset == static.STR_INFANTRY_CAVALRY_LOCATION) return "Infanterie   Cavalerie     Locatie      Status";
-    if (offset == static.STR_INFANTRY_CAVALRY_COURAGE) return "Infanterie   Cavalerie     Moed      Status";
-    if (offset == static.STR_LEGIONNAIRES_MUST_BE_LEFT) return " Legioensoldaten moeten achterblijven.\nAan boord van het Legioen?";
-    if (offset == static.STR_SELECT_LEGION) return "  Kies Legioen  ";
-    if (offset == static.STR_COMPLETE_LEGION_LIST) return "Volledige Legioenlijst -- ";
-    if (offset == static.STR_IS_ASSIGNED_TO_COMMAND) return " is toegewezen\nom het bevel te voeren over ";
-    if (offset == static.STR_END_TURN) return "V. Beurt";
-    if (offset == static.STR_THE_MARAUDING_ARMY_OF) return "Het Plunderende Leger van ";
-    if (offset == static.STR_MEETS_THE_ROMAN_GARRISON) return "\nTreft het Romeinse Garnizoen";
-    if (offset == static.STR_YOUR_FLEET_HAS_NOWHERE_TO) return "Je vloot heeft\nnergens om zich terug\nte trekken en wordt vernietigd!";
-    if (offset == static.STR_EMPTY) return "";
-    if (offset == static.STR_CLICK_TO_CONTINUE) return "Klik om door te gaan";
-    if (offset == static.STR_CLEOPATRA_CALLS_THE_GUARDS) return "Cleopatra roept de bewakers, en je draait je snel om te vertrekken, in de hoop de vernedering te vermijden dat je naar de deur wordt begeleid.  Het publiek is niet erg gunstig geweest, maar het bondgenootschap blijft intact.";
-    if (offset == static.STR_CLEOPATRA_ENTERTAINS_THE) return "Cleopatra vermaakt de Romeinen in haar paleis, en het feest duurt vijf dagen.";
-    if (offset == static.STR_INFATUATED_WITH_THE) return "Betoverd door de Egyptische koningin, talm je in Alexandrië tot je eindelijk toegang krijgt tot haar slaapvertrek op haar schuit. Cleopatra is zo scherp van tong als altijd.";
-    if (offset == static.STR_OOPS) return "OEPS";
-    if (offset == static.STR_PROVINCE_LIST) return "Provincielijst";
-    if (offset == static.STR_ARE_YOU_SURE) return "Weet je het zeker?";
-    if (offset == static.STR_YOU_MUST_HAVE_A_LEGION_THERE) return "Je moet daar een legioen\nhebben om te plunderen";
-    if (offset == static.STR_YOU_PLUNDER_THE_PROVINCE_FOR) return "Je plundert de provincie voor ";
-    if (offset == static.STR_TALENTS_THE_NATIVES_ARE) return "\ntalenten.  De inboorlingen zijn boos.";
-    if (offset == static.STR_THERES_NOTHING_TO_PLUNDER) return "Er valt niets\nte plunderen";
-    if (offset == static.STR_STATUS) return "Status: ";
-    if (offset == static.STR_TRIBUTE) return "\nTribuut: ";
-    if (offset == static.STR_MANPOWER) return "\nMankracht: ";
-    if (offset == static.STR_COURAGE) return "\nMoed: ";
-    if (offset == static.STR_LEVEL) return " niveau";
-    if (offset == static.STR_MARAUDING_ARMY_OF) return "Plunderend Leger\nvan ";
-    if (offset == static.STR_IN) return "\nin ";
-    if (offset == static.STR_IN_2) return "\nin ";
-    if (offset == static.STR_THE_PEOPLE_ARE) return "Het volk is ";
-    if (offset == static.STR_ROME) return "ROME";
-    if (offset == static.STR_SELECT_A_SAVE_POSITION) return "Kies een Opslagpositie";
-    if (offset == static.STR_ENTER_A_GAME_DESCRIPTION) return "Voer een Spelbeschrijving In";
-    if (offset == static.STR_SELECT_A_GAME_TO_LOAD) return "Kies een Spel om te Laden";
-    if (offset == static.STR_SAVE_FAILED_COULD_NOT_CREATE) return "Opslaan Mislukt\nKon bestand niet aanmaken";
-    if (offset == static.STR_NO_SAVED_GAME_AT_THAT) return "Geen opgeslagen spel\nop die positie";
-    if (offset == static.STR_LOAD_FAILED_COULD_NOT_OPEN) return "Laden Mislukt\nKon bestand niet openen";
-    if (offset == static.STR_UNTITLED) return "Naamloos";
-    if (offset == static.STR_THE_WEALTH_OF) return "De rijkdom van ";
-    if (offset == static.STR_IS) return " is ";
-    if (offset == static.STR_THE_ARMY_IS) return ", het leger is ";
-    if (offset == static.STR_AND_THE_SOLDIERS_ARE_KNOWN) return " en de soldaten staan bekend om hun ";
-    if (offset == static.STR_THE_LEADER_OF) return ", de leider van ";
-    if (offset == static.STR_OFFERS_A_GREETING) return ", biedt een groet aan:";
-    if (offset == static.STR_RUN_AWAY_RUN_AWAY) return "Wegwezen!\nWegwezen!";
-    if (offset == static.STR_RUN_AWAY) return "Wegwezen!";
-    if (offset == static.STR_SPACE) return " ";
-    if (offset == static.STR_UNIT) return " Eenheid";
-    if (offset == static.STR_PANICKED) return "In paniek";
-    if (offset == static.STR_CHARISMA) return "\nCharisma:";
-    if (offset == static.STR_VOICE) return "\nStem:";
-    if (offset == static.STR_THE_LEGIONNAIRES_OF) return "\n\nDe legioensoldaten van ";
-    if (offset == static.STR_HAVE_MET_THE_ARMY_OF) return " hebben het leger ontmoet van ";
-    if (offset == static.STR_ON_THE_FIELD_OF_BATTLE) return "\nop het slagveld.  ";
-    if (offset == static.STR_S_ARMY_USED_THE) return "'s leger gebruikte de\n";
-    if (offset == static.STR_TACTIC_AGAINST_THE) return " tactiek tegen de ";
-    if (offset == static.STR_OF) return " van\n";
-    if (offset == static.STR_AND_THE_OUTCOME_WAS) return " en de uitkomst was ";
-    if (offset == static.STR_VS) return "  vs  ";
-    if (offset == static.STR_CASUALTIES_SURVIVORS) return "\nVerliezen\nOverlevenden";
-    if (offset == static.STR_COLOSEUM_CBM) return "coloseum.cbm";
-    if (offset == static.STR_SHOW) return "show";
-    if (offset == static.STR_ARENA) return "arena";
-    if (offset == static.STR_CANT_LOAD_GLADIATOR_GRAPHICS) return "Kan Gladiator-afbeeldingen Niet Laden";
-    if (offset == static.STR_VERSUS) return "VERSUS";
-    if (offset == static.STR_BLANK_BEFORE_FIGHT) return "";
-    if (offset == static.STR_BLANK_AFTER_FIGHT) return "";
-    if (offset == static.STR_YOU_CANNOT_AFFORD_TWO_GLADIATORS) return "Je Kunt Je Geen\nTwee Gladiatoren Veroorloven.";
-    if (offset == static.STR_SELECT_A_GLADIATOR_FOR_YOU) return "Kies een Gladiator\ndie Jij Bestuurt";
-    if (offset == static.STR_YOU_CANNOT_AFFORD_A_SECOND) return "Je Kunt Je Geen Tweede Gladiator Veroorloven.\nJe Talenten voor de Eerste Worden Terugbetaald.";
-    if (offset == static.STR_SELECT_A_GLADIATOR_TO_FIGHT) return "Kies een Gladiator\nOm Tegen te Vechten";
-    if (offset == static.STR_YOU_CANNOT_AFFORD_SUCH_A) return "Je Kunt je Zo'n\nGoed Getrainde Gladiator Niet Veroorloven";
-    if (offset == static.STR_BOUTS_WON) return "Gewonnen Gevechten";
-    if (offset == static.STR_THUMBS_UP_OR_DOWN) return "Duim Omhoog of Omlaag?";
-    if (offset == static.STR_RACE) return "race";
-    if (offset == static.STR_LAPS) return "laps";
-    if (offset == static.STR_MED) return "med";
-    if (offset == static.STR_GALLERY1_CBM) return "gallery1.cbm";
-    if (offset == static.STR_RACE2) return "race2";
-    if (offset == static.STR_CIRCUS_CBM) return "circus.cbm";
-    if (offset == static.STR_YOU_HAVE_NOT_BET_RACE_ANYWAY) return "Je Hebt Niet Ingezet\nToch Rennen?";
-    if (offset == static.STR_KEY_S) return "S";
-    if (offset == static.STR_KEY_H) return "H";
-    if (offset == static.STR_KEY_C) return "C";
-    if (offset == static.STR_ALL_OPPONENTS_BRIBED) return "Alle Tegenstanders Omgekocht";
-    if (offset == static.STR_YOUR_BET) return "Je Inzet: ";
-    if (offset == static.STR_TALENTS_ODDS) return " Talenten\nKansen: ";
-    if (offset == static.STR_TO_1) return " tegen 1";
-    if (offset == static.STR_THE_MAKING_OF_A_CONQUEROR) return "HET WORDEN VAN EEN VEROVERAAR\nOm Caesar te worden, ";
-    if (offset == static.STR_SUCCESSFULLY_NEGOTIATED) return "met succes onderhandeld over ";
-    if (offset == static.STR_ALLIANCE) return " bondgenootschap";
-    if (offset == static.STR_PLURAL_S) return "s";
-    if (offset == static.STR_COMMA_NEWLINE) return ",\n";
-    if (offset == static.STR_WON) return "won ";
-    if (offset == static.STR_BATTLES_AND_LOST) return " veldslagen en verloor ";
-    if (offset == static.STR_BATTLES_IN_WHICH) return " veldslagen,\nwaarin ";
-    if (offset == static.STR_LEGIONNAIRES_WERE_KILLED_AND) return " legioensoldaten werden gedood en ";
-    if (offset == static.STR_ENEMY_SOLDIERS_WERE_SLAIN) return " vijandelijke soldaten\nwerden gedood.  ";
-    if (offset == static.STR_YOU) return "Je ";
-    if (offset == static.STR_WON_2) return "won ";
-    if (offset == static.STR_FLEET_BATTLES_AND) return " zeeslagen\nen ";
-    if (offset == static.STR_LOST) return "verloor ";
-    if (offset == static.STR_ONE_FLEET_BATTLE) return "één zeeslag";
-    if (offset == static.STR_NO) return "geen";
-    if (offset == static.STR_FLEET_BATTLES) return " zeeslagen";
-    if (offset == static.STR_IN_WHICH) return ", waarin ";
-    if (offset == static.STR_OF_YOUR_SHIPS_WERE_SUNK_AND) return "\nvan je schepen werden tot zinken gebracht en ";
-    if (offset == static.STR_ENEMY_SHIPS_WERE_SUNK) return " vijandelijke schepen werden tot zinken gebracht.\n\n";
-    if (offset == static.STR_YOU_SPONSORED) return "Je sponsorde ";
-    if (offset == static.STR_GAMES_ENTERED) return " spelen, nam deel aan ";
-    if (offset == static.STR_NO_2) return "geen";
-    if (offset == static.STR_RACES_WINNING) return " races,\nen won ";
-    if (offset == static.STR_NONE_LOWER) return "geen";
-    if (offset == static.STR_PERIOD_NEWLINES) return ".\n\n";
-    if (offset == static.STR_YOU_COLLECTED) return "Je verzamelde ";
-    if (offset == static.STR_TALENTS_IN_TRIBUTE) return " talenten aan tribuut, ";
-    if (offset == static.STR_TALENTS_IN_BETS_AND) return " talenten aan inzetten,\nen ";
-    if (offset == static.STR_TALENTS_IN_PLUNDER) return " talenten aan plunder.";
-    if (offset == static.STR_TIDES_OF_BATTLE_REENGAGE) return "De kansen in de strijd drijven\nje vlaggenschepen uiteen.\nWil je opnieuw de strijd aangaan?";
-    if (offset == static.STR_NEPTUNE_AND_MARS_SMILE) return "Neptunus en Mars glimlachen, en je vernietigt het vijandelijke\nvlaggenschip, en stuurt je vijanden naar een waterige dood.\n\n";
-    if (offset == static.STR_THE_GODS_FROWN) return "De Zee- en Oorlogsgoden fronsen, en je\nvlaggenschip zinkt onder je.\n\n";
-    if (offset == static.STR_SUCH_COMMANDERS) return "Zulke commandanten leiden deze vloten, dat Neptunus\nhen beiden naar zijn onderwaterrijk roept.\n\n";
-    if (offset == static.STR_THE_ENEMY_ADMIRAL_FLEES) return "De vijandelijke admiraal, die je superioriteit erkent,\nvlucht naar de veiligheid van zijn thuishaven.\n\n";
-    if (offset == static.STR_THEIR_LEADERS_FLIGHT) return "De vlucht van hun leider uit de strijd ontmoedigt\nde vijand, en je dappere bemanningen vernietigen hen gemakkelijk.";
-    if (offset == static.STR_IN_SPITE_OF_COWARDLY_FLIGHT) return "Ondanks de laffe vlucht van hun admiraal,\noverweldigt de vijandelijke vloot je schepen.";
-    if (offset == static.STR_IN_SPITE_OF_ADMIRALS_BATH) return "Ondanks het bad van hun admiraal,\nzegeviert je vloot.";
-    if (offset == static.STR_WITH_THE_SINKING_OF_THE_FLAGSHIP) return "Met het zinken van het vlaggenschip verliezen je matrozen\nde moed en de Romeinse vloot wordt verslagen.";
-    if (offset == static.STR_THE_ENEMY_FORCE_IS_DISHEARTENED) return "De vijandelijke macht is ontmoedigd wanneer hun leider\nzonder zwaard naar Neptunus' locker wordt gestuurd, en\nje schepen maken korte metten met hen.";
-    if (offset == static.STR_ALAS_YOUR_SHIP_DUEL) return "Helaas, je scheepsduel was met de onnozele commandant\nvan de vijandelijke vloot, en zijn bekwamere maten\nhebben de zeeën schoon geveegd van Romeinse vaartuigen.";
-    if (offset == static.STR_THE_FLEETS_FIGHT_UNTIL_SUNSET) return "De vloten vechten tot zonsondergang, wanneer de laatste twee\nvaartuigen zinken, voor altijd samen in een dodelijke omhelzing.";
-    if (offset == static.STR_YOU_RETREAT_TO_SAFETY) return "Je trekt je met je resterende schepen terug in veiligheid.";
-    if (offset == static.STR_SHIPS_ARCHIVE) return "SCHEPEN";
-    if (offset == static.STR_GALLEYS_LZW) return "galleys.lzw";
-    if (offset == static.STR_OARS1) return "oars1";
-    if (offset == static.STR_OARS2) return "oars2";
-    if (offset == static.STR_BOMBS) return "bombs";
-    if (offset == static.STR_SMOK) return "smok";
-    if (offset == static.STR_COLLIDE_LZW) return "collide.lzw";
-    if (offset == static.STR_FLAG) return "flag";
-    if (offset == static.STR_MEN) return "MANNEN";
-    if (offset == static.STR_FAILED_TO_LOAD_HUMAN_SINKING) return "Kan Menselijk Zinken Niet Laden";
-    if (offset == static.STR_FAILED_TO_LOAD_COMPUTER) return "Kan Computer Zinken Niet Laden";
-    if (offset == static.STR_SHARK) return "shark";
-    return static.dsStr(offset);
-}
+pub const text: static.Text = .{
+    .really_quit_2 = "Echt stoppen?",
+    .sic_transit_gloria_mundi = "Sic Transit Gloria Mundi\nHet Romeinse Rijk is gevallen",
+    .difficulty_menu = " Moeilijkheidsmenu",
+    .version_1_00b_5_29_90 = "Versie 1.00B 5/29/90",
+    .really_quit = "Echt stoppen?",
+    .period = ".",
+    .the_people_of_rome_are_bored = "Het volk van Rome verveelt zich.\nDe burgers eisen een gladiatorenshow.",
+    .the_governor_of = "De goeverneur van ",
+    .requests_that_games_be_held = "\nverzoekt om spelen te houden om\nhet volk te vermaken.  De eer van\nRome staat op het spel, en je moet\ntoegeven.",
+    .ships_suffix = " schepen",
+    .no_fleets_at_rank = "Je kunt op deze rang geen\nvloot voeren",
+    .no_more_fleets_at_rank = "Je kunt op deze rang geen\nvloot meer voeren",
+    .there_is_no_ocean_here = "Er is hier geen oceaan",
+    .the_enemy_fleet_prevents_any = "De vijandelijke vloot\nvoorkomt alle scheepsbouw",
+    .all_fleets_have_been_built = "Alle vloten zijn gebouwd",
+    .cost = "Kosten:",
+    .available_talents = "Beschikbare talenten:",
+    .triremes_quinqueremes = "Triremen  Quinqueremen  Galjoenen   Legioen   Status",
+    .fleet_has_already_acted_this = "Vloot heeft deze beurt\nal gehandeld",
+    .all_fleets_here_have_acted = "Alle vloten hier hebben\ndeze beurt gehandeld",
+    .select_fleet = "Kies Vloot",
+    .none = "Geen",
+    .complete_fleet_list = "Volledige Vlootlijst -- ",
+    .only_one_race_per_turn = "Slechts Één Race Per Beurt",
+    .you_cannot_afford_to_enter_a = "Je kunt het je niet veroorloven\naan een wagenrace mee te doen.",
+    .you_need_an_amphitheatre_and = "Je hebt een amfitheater nodig\nen kunt er geen betalen.",
+    .you_need_an_amphitheatre = "Je hebt een amfitheater nodig.\n50 Talenten uitgeven?",
+    .only_one_show_per_turn = "Slechts Één Show Per Beurt",
+    .rank = "Rang: ",
+    .talents = "\nTalenten: ",
+    .all_legions_have_been_raised = "Alle legioenen zijn geworven",
+    .no_more_legions_at_rank = "Je kunt op deze rang geen\nlegioenen meer voeren",
+    .legion_has_already_acted = "Legioen heeft deze beurt\nal gehandeld",
+    .all_legions_here_have_acted = "Alle legioenen hier hebben\ndeze beurt gehandeld",
+    .local_legion_list = "Lokale Legioenlijst",
+    .you_do_not_have_enough = "Je hebt niet genoeg\ntalenten om dat legioen te werven",
+    .you_cannot_command_a_cavalry = "Je kunt op deze rang geen\nCavalerielegioen voeren",
+    .you_cannot_command_a_consular = "Je kunt op deze rang geen \nConsulair Leger voeren",
+    .consular_armies_may_not_be = "Consulaire Legers\nkunnen niet worden opgewaardeerd",
+    .has_been_upgraded_to_a_consular = " is opgewaardeerd\ntot een Consulair Leger",
+    .has_been_upgraded_to_a = " is opgewaardeerd\ntot een Cavalerielegioen",
+    .legion_is_already_at_full = "Legioen is al\nop volle sterkte",
+    .there_are_not_enough = "Er zijn niet genoeg\nrekruten om een legioen te werven",
+    .infantry_cavalry_location = "Infanterie   Cavalerie     Locatie      Status",
+    .infantry_cavalry_courage = "Infanterie   Cavalerie     Moed      Status",
+    .legionnaires_must_be_left = " Legioensoldaten moeten achterblijven.\nAan boord van het Legioen?",
+    .select_legion = "  Kies Legioen  ",
+    .complete_legion_list = "Volledige Legioenlijst -- ",
+    .is_assigned_to_command = " is toegewezen\nom het bevel te voeren over ",
+    .end_turn = "V. Beurt",
+    .the_marauding_army_of = "Het Plunderende Leger van ",
+    .meets_the_roman_garrison = "\nTreft het Romeinse Garnizoen",
+    .your_fleet_has_nowhere_to = "Je vloot heeft\nnergens om zich terug\nte trekken en wordt vernietigd!",
+    .empty = "",
+    .click_to_continue = "Klik om door te gaan",
+    .cleopatra_calls_the_guards = "Cleopatra roept de bewakers, en je draait je snel om te vertrekken, in de hoop de vernedering te vermijden dat je naar de deur wordt begeleid.  Het publiek is niet erg gunstig geweest, maar het bondgenootschap blijft intact.",
+    .cleopatra_entertains_the = "Cleopatra vermaakt de Romeinen in haar paleis, en het feest duurt vijf dagen.",
+    .infatuated_with_the = "Betoverd door de Egyptische koningin, talm je in Alexandrië tot je eindelijk toegang krijgt tot haar slaapvertrek op haar schuit. Cleopatra is zo scherp van tong als altijd.",
+    .oops = "OEPS",
+    .province_list = "Provincielijst",
+    .are_you_sure = "Weet je het zeker?",
+    .you_must_have_a_legion_there = "Je moet daar een legioen\nhebben om te plunderen",
+    .you_plunder_the_province_for = "Je plundert de provincie voor ",
+    .talents_the_natives_are = "\ntalenten.  De inboorlingen zijn boos.",
+    .theres_nothing_to_plunder = "Er valt niets\nte plunderen",
+    .status = "Status: ",
+    .tribute = "\nTribuut: ",
+    .manpower = "\nMankracht: ",
+    .courage = "\nMoed: ",
+    .level = " niveau",
+    .marauding_army_of = "Plunderend Leger\nvan ",
+    .in = "\nin ",
+    .in_2 = "\nin ",
+    .the_people_are = "Het volk is ",
+    .rome = "ROME",
+    .select_a_save_position = "Kies een Opslagpositie",
+    .enter_a_game_description = "Voer een Spelbeschrijving In",
+    .select_a_game_to_load = "Kies een Spel om te Laden",
+    .save_failed_could_not_create = "Opslaan Mislukt\nKon bestand niet aanmaken",
+    .no_saved_game_at_that = "Geen opgeslagen spel\nop die positie",
+    .load_failed_could_not_open = "Laden Mislukt\nKon bestand niet openen",
+    .untitled = "Naamloos",
+    .the_wealth_of = "De rijkdom van ",
+    .is = " is ",
+    .the_army_is = ", het leger is ",
+    .and_the_soldiers_are_known = " en de soldaten staan bekend om hun ",
+    .the_leader_of = ", de leider van ",
+    .offers_a_greeting = ", biedt een groet aan:",
+    .run_away_run_away = "Wegwezen!\nWegwezen!",
+    .run_away = "Wegwezen!",
+    .space = " ",
+    .unit = " Eenheid",
+    .panicked = "In paniek",
+    .charisma = "\nCharisma:",
+    .voice = "\nStem:",
+    .the_legionnaires_of = "\n\nDe legioensoldaten van ",
+    .have_met_the_army_of = " hebben het leger ontmoet van ",
+    .on_the_field_of_battle = "\nop het slagveld.  ",
+    .s_army_used_the = "'s leger gebruikte de\n",
+    .tactic_against_the = " tactiek tegen de ",
+    .of = " van\n",
+    .and_the_outcome_was = " en de uitkomst was ",
+    .vs = "  vs  ",
+    .casualties_survivors = "\nVerliezen\nOverlevenden",
+    .cant_load_gladiator_graphics = "Kan Gladiator-afbeeldingen Niet Laden",
+    .versus = "VERSUS",
+    .blank_before_fight = "",
+    .blank_after_fight = "",
+    .you_cannot_afford_two_gladiators = "Je Kunt Je Geen\nTwee Gladiatoren Veroorloven.",
+    .select_a_gladiator_for_you = "Kies een Gladiator\ndie Jij Bestuurt",
+    .you_cannot_afford_a_second = "Je Kunt Je Geen Tweede Gladiator Veroorloven.\nJe Talenten voor de Eerste Worden Terugbetaald.",
+    .select_a_gladiator_to_fight = "Kies een Gladiator\nOm Tegen te Vechten",
+    .you_cannot_afford_such_a = "Je Kunt je Zo'n\nGoed Getrainde Gladiator Niet Veroorloven",
+    .bouts_won = "Gewonnen Gevechten",
+    .thumbs_up_or_down = "Duim Omhoog of Omlaag?",
+    .you_have_not_bet_race_anyway = "Je Hebt Niet Ingezet\nToch Rennen?",
+    .key_s = "S",
+    .key_h = "H",
+    .key_c = "C",
+    .all_opponents_bribed = "Alle Tegenstanders Omgekocht",
+    .your_bet = "Je Inzet: ",
+    .talents_odds = " Talenten\nKansen: ",
+    .to_1 = " tegen 1",
+    .the_making_of_a_conqueror = "HET WORDEN VAN EEN VEROVERAAR\nOm Caesar te worden, ",
+    .successfully_negotiated = "met succes onderhandeld over ",
+    .alliance = " bondgenootschap",
+    .plural_s = "s",
+    .comma_newline = ",\n",
+    .won = "won ",
+    .battles_and_lost = " veldslagen en verloor ",
+    .battles_in_which = " veldslagen,\nwaarin ",
+    .legionnaires_were_killed_and = " legioensoldaten werden gedood en ",
+    .enemy_soldiers_were_slain = " vijandelijke soldaten\nwerden gedood.  ",
+    .you = "Je ",
+    .won_2 = "won ",
+    .fleet_battles_and = " zeeslagen\nen ",
+    .lost = "verloor ",
+    .one_fleet_battle = "één zeeslag",
+    .no = "geen",
+    .fleet_battles = " zeeslagen",
+    .in_which = ", waarin ",
+    .of_your_ships_were_sunk_and = "\nvan je schepen werden tot zinken gebracht en ",
+    .enemy_ships_were_sunk = " vijandelijke schepen werden tot zinken gebracht.\n\n",
+    .you_sponsored = "Je sponsorde ",
+    .games_entered = " spelen, nam deel aan ",
+    .no_2 = "geen",
+    .races_winning = " races,\nen won ",
+    .none_lower = "geen",
+    .period_newlines = ".\n\n",
+    .you_collected = "Je verzamelde ",
+    .talents_in_tribute = " talenten aan tribuut, ",
+    .talents_in_bets_and = " talenten aan inzetten,\nen ",
+    .talents_in_plunder = " talenten aan plunder.",
+    .tides_of_battle_reengage = "De kansen in de strijd drijven\nje vlaggenschepen uiteen.\nWil je opnieuw de strijd aangaan?",
+    .neptune_and_mars_smile = "Neptunus en Mars glimlachen, en je vernietigt het vijandelijke\nvlaggenschip, en stuurt je vijanden naar een waterige dood.\n\n",
+    .the_gods_frown = "De Zee- en Oorlogsgoden fronsen, en je\nvlaggenschip zinkt onder je.\n\n",
+    .such_commanders = "Zulke commandanten leiden deze vloten, dat Neptunus\nhen beiden naar zijn onderwaterrijk roept.\n\n",
+    .the_enemy_admiral_flees = "De vijandelijke admiraal, die je superioriteit erkent,\nvlucht naar de veiligheid van zijn thuishaven.\n\n",
+    .their_leaders_flight = "De vlucht van hun leider uit de strijd ontmoedigt\nde vijand, en je dappere bemanningen vernietigen hen gemakkelijk.",
+    .in_spite_of_cowardly_flight = "Ondanks de laffe vlucht van hun admiraal,\noverweldigt de vijandelijke vloot je schepen.",
+    .in_spite_of_admirals_bath = "Ondanks het bad van hun admiraal,\nzegeviert je vloot.",
+    .with_the_sinking_of_the_flagship = "Met het zinken van het vlaggenschip verliezen je matrozen\nde moed en de Romeinse vloot wordt verslagen.",
+    .the_enemy_force_is_disheartened = "De vijandelijke macht is ontmoedigd wanneer hun leider\nzonder zwaard naar Neptunus' locker wordt gestuurd, en\nje schepen maken korte metten met hen.",
+    .alas_your_ship_duel = "Helaas, je scheepsduel was met de onnozele commandant\nvan de vijandelijke vloot, en zijn bekwamere maten\nhebben de zeeën schoon geveegd van Romeinse vaartuigen.",
+    .the_fleets_fight_until_sunset = "De vloten vechten tot zonsondergang, wanneer de laatste twee\nvaartuigen zinken, voor altijd samen in een dodelijke omhelzing.",
+    .you_retreat_to_safety = "Je trekt je met je resterende schepen terug in veiligheid.",
+    .ships = "SCHEPEN",
+    .men = "MANNEN",
+    .failed_to_load_human_sinking = "Kan Menselijk Zinken Niet Laden",
+    .failed_to_load_computer = "Kan Computer Zinken Niet Laden",
+};

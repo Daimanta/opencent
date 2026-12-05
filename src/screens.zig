@@ -168,8 +168,8 @@ pub fn provinceList() void { // root 0x69F0
     E.gfxSaveRect(LIST_X0, top, LIST_X1, bottom);
     E.gfxBevelBox(C.PANEL_COLOR, LIST_X0, top, LIST_X1, bottom);
     G.g_text_color = E.COL_WHITE;
-    E.textDrawCentered(text_import.get_fixed_string(sttx.STR_PROVINCE_LIST), E.SCR_W / 2, top + 6);
-    E.textDrawCentered(text_import.get_fixed_string(E.dsU16(ds.CONTINUE_PROMPT)), E.SCR_W / 2, bottom - (lh + 2));
+    E.textDrawCentered(text_import.get_fixed_string(.province_list), E.SCR_W / 2, top + 6);
+    E.textDrawCentered(text_import.get_fixed_string(.click_to_continue), E.SCR_W / 2, bottom - (lh + 2));
     G.g_text_color = E.COL_BLACK;
     var col: u32 = LIST_HEADERS;
     while (col < ds.STATUS_NAMES) : (col += 4) // column headers
@@ -179,7 +179,7 @@ pub fn provinceList() void { // root 0x69F0
     var drawn: i32 = 0;
     var i: u32 = 0;
     while (i < C.N_PROVINCES) : (i += 1) {
-        const q: i32 = E.dsU8(ds.PROVINCE_ORDER + i);
+        const q: i32 = C.PROVINCE_ORDER[i];
         if (!roman(q)) continue;
         listRow(q, y);
         y += h;
@@ -193,7 +193,7 @@ pub fn provinceList() void { // root 0x69F0
         y = y0;
         i += 1;
         while (i < C.N_PROVINCES) : (i += 1) {
-            const q: i32 = E.dsU8(ds.PROVINCE_ORDER + i);
+            const q: i32 = C.PROVINCE_ORDER[i];
             if (!roman(q)) continue;
             listRow(q, y);
             y += h;
@@ -257,8 +257,8 @@ fn rankPanel() void { // root 0x3510
     var b: E.Text(96) = .{};
     E.panel(RANK_PANEL_X, RANK_PANEL_Y);
     G.g_text_color = E.COL_BLACK;
-    _ = b.append(text_import.get_fixed_string(sttx.STR_RANK)).append(tableStr(ds.RANK_NAMES, E.dsU8(ds.RANK)))
-        .append(text_import.get_fixed_string(sttx.STR_TALENTS)).d(E.dsU16(ds.TALENTS));
+    _ = b.append(text_import.get_fixed_string(.rank)).append(tableStr(ds.RANK_NAMES, E.dsU8(ds.RANK)))
+        .append(text_import.get_fixed_string(.talents)).d(E.dsU16(ds.TALENTS));
     E.textDraw(b.z(), INFO_X, RANK_TEXT_Y);
 }
 
@@ -276,21 +276,21 @@ fn levelName() []const u8 {
 fn provInfo(p: i32) void { // root 0x6F30
     const m = provMorale(p);
     var b: E.Text(200) = .{};
-    _ = b.append(text_import.get_fixed_string(sttx.STR_THE_PEOPLE_ARE)).append(tableStr(ds.MORALE_NAMES, @intCast(m)));
+    _ = b.append(text_import.get_fixed_string(.the_people_are)).append(tableStr(ds.MORALE_NAMES, @intCast(m)));
     G.g_text_color = E.COL_BLACK;
     E.textDrawCentered(b.z(), INFO_CX, PEOPLE_Y);
     var i: E.Text(200) = .{};
 
     const province = data_import.get_province(p);
-    _ = i.append(text_import.get_fixed_string(sttx.STR_STATUS)).append(tableStr(ds.STATUS_NAMES, province.status))
-      .append(text_import.get_fixed_string(sttx.STR_TRIBUTE)).d(province.last_tax)
-      .append(text_import.get_fixed_string(sttx.STR_MANPOWER)).d(province.manpower)
-      .append(text_import.get_fixed_string(sttx.STR_COURAGE)).append(tableStr(ds.COURAGE_NAMES, province.courage / C.LEVEL_STEP));
+    _ = i.append(text_import.get_fixed_string(.status)).append(tableStr(ds.STATUS_NAMES, province.status))
+      .append(text_import.get_fixed_string(.tribute)).d(province.last_tax)
+      .append(text_import.get_fixed_string(.manpower)).d(province.manpower)
+      .append(text_import.get_fixed_string(.courage)).append(tableStr(ds.COURAGE_NAMES, province.courage / C.LEVEL_STEP));
 
     E.textDraw(i.z(), INFO_X, INFO_Y);
     E.gfxDrawPic(E.uiSprite2(m), FACE_X, FACE_Y);
     var l: E.Text(200) = .{};
-    E.textDrawCentered(l.append(levelName()).append(text_import.get_fixed_string(sttx.STR_LEVEL)).z(), INFO_CX, LEVEL_Y);
+    E.textDrawCentered(l.append(levelName()).append(text_import.get_fixed_string(.level)).z(), INFO_CX, LEVEL_Y);
 }
 
 /// Redraws a province screen's panels (after talents or status changed).
@@ -335,11 +335,11 @@ fn legionIn(p: i32) bool {
 /// suffer.
 fn plunder(p: i32, menu: u32) void {
     if (!legionIn(p)) {
-        E.messageBox(text_import.get_fixed_string(sttx.STR_YOU_MUST_HAVE_A_LEGION_THERE));
+        E.messageBox(text_import.get_fixed_string(.you_must_have_a_legion_there));
         return;
     }
     E.dsW16(menu + ds.MENU_MODE, 0); // 0x5623: title mode
-    if (E.yesNo(text_import.get_fixed_string(sttx.STR_ARE_YOU_SURE))) {
+    if (E.yesNo(text_import.get_fixed_string(.are_you_sure))) {
         var province = data_import.get_province(p);
 
         if (province.get_province_status() == .occupied) {
@@ -358,13 +358,13 @@ fn plunder(p: i32, menu: u32) void {
         E.dsW16(ds.PLUNDER_TOTAL, @truncate(tot));
         E.dsW16(ds.PLUNDER_TOTAL + 2, @truncate(tot >> 16));
         if (w == 0) {
-            E.messageBox(text_import.get_fixed_string(sttx.STR_THERES_NOTHING_TO_PLUNDER));
+            E.messageBox(text_import.get_fixed_string(.theres_nothing_to_plunder));
         } else {
             province.prosperity = province.prosperity >> 1;
             province.treasure = 0;
             data_import.write_province(p, province);
             var b: E.Text(160) = .{};
-            E.messageBox(b.append(text_import.get_fixed_string(sttx.STR_YOU_PLUNDER_THE_PROVINCE_FOR)).d(w).append(text_import.get_fixed_string(sttx.STR_TALENTS_THE_NATIVES_ARE)).z());
+            E.messageBox(b.append(text_import.get_fixed_string(.you_plunder_the_province_for)).d(w).append(text_import.get_fixed_string(.talents_the_natives_are)).z());
         }
         rankPanel();
         provInfo(p);
@@ -465,11 +465,11 @@ pub fn provinceScreen(p: i32) void {
     const items: u32 = E.dsU16(M + ds.MENU_ITEMS);
     var redraw = true;
     E.uiWaitRelease();
-    drawScreen(p, if (p != 0) provName(p) else text_import.get_fixed_string(sttx.STR_ROME));
+    drawScreen(p, if (p != 0) provName(p) else text_import.get_fixed_string(.rome));
     while (!E.intro_vars.g_quit) {
         if (redraw) {
             if (p != 0) { // Build Fleet only on the coast (0x2A05)
-                const sea = data_import.get_neighbours(p)[0];
+                const sea = C.NEIGHBOURS[@intCast(p)][0];
                 const coast = sea >= C.FIRST_SEA and sea != C.NONE;
                 E.dsW8(items + ds.MITEM_SIZE * @intFromEnum(ProvinceItem.build_fleet) + ds.MITEM_DISABLED, if (coast) 0 else 0xFF);
             }
@@ -507,7 +507,7 @@ pub fn provinceScreen(p: i32) void {
                 },
                 .legions => if (E.legionsMenu(p) != 0) break,
                 .tribute => tribute(p),
-                .games => if (E.romeGames()) drawScreen(0, text_import.get_fixed_string(sttx.STR_ROME)), // 0x3455: race or gladiators
+                .games => if (E.romeGames()) drawScreen(0, text_import.get_fixed_string(.rome)), // 0x3455: race or gladiators
                 .build_fleet => buildFleet(p),
                 .tribute_policy => tributePolicy(),
                 _ => _ = notPorted(item),

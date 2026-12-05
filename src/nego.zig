@@ -110,13 +110,13 @@ pub fn foreignProvince(p: i32) void {
     }
     if (e < C.N_LAND_ENEMIES) {
         const enemy = data_import.get_enemy(e);
-        _ = b.append(text_import.get_fixed_string(sttx.STR_MARAUDING_ARMY_OF)).append(provName(enemy.home)).append(text_import.get_fixed_string(sttx.STR_IN));
+        _ = b.append(text_import.get_fixed_string(.marauding_army_of)).append(provName(enemy.home)).append(text_import.get_fixed_string(.in));
     } else if (p >= C.FIRST_SEA) {
         var f: i32 = C.FIRST_ENEMY_FLEET;
         while (f < C.N_FLEETS) : (f += 1) {
             const fleet = data_import.get_fleet(f);
             if (fleet.get_status() != .none and fleet.sea == p) {
-                _ = b.append(tableStr(ds.FLEET_NAMES, @intCast(f))).append(text_import.get_fixed_string(sttx.STR_IN_2));
+                _ = b.append(tableStr(ds.FLEET_NAMES, @intCast(f))).append(text_import.get_fixed_string(.in_2));
                 break;
             }
         }
@@ -137,10 +137,10 @@ fn delay(ticks: i32) void { // root 0x0143
 /// Shows "Click to continue" in the audience window, waits, and erases it.
 fn prompt() void { // root 0x7CDD
     G.g_text_color = E.COL_PROMPT;
-    E.textDrawCentered(E.dsStr(E.dsU16(ds.CONTINUE_PROMPT)), PROMPT_X, PROMPT_Y);
+    E.textDrawCentered(text_import.get_fixed_string(.click_to_continue), PROMPT_X, PROMPT_Y);
     E.uiWaitClick();
     G.g_text_color = C.ERASE_COLOR;
-    E.textDrawCentered(E.dsStr(E.dsU16(ds.CONTINUE_PROMPT)), PROMPT_X, PROMPT_Y);
+    E.textDrawCentered(text_import.get_fixed_string(.click_to_continue), PROMPT_X, PROMPT_Y);
 }
 
 /// Copies a rectangle within a buffer (used to scroll the text window).
@@ -220,7 +220,7 @@ fn say(text: []const u8, color: i32, quote: u8) void {
 /// Writes n blank lines into the audience window.
 fn blank(n: i32) void { // root 0x5AE6
     var k: i32 = 0;
-    while (k < n) : (k += 1) say(text_import.get_fixed_string(sttx.STR_EMPTY), E.COL_BLACK, 0);
+    while (k < n) : (k += 1) say(text_import.get_fixed_string(.empty), E.COL_BLACK, 0);
 }
 
 /// A dialogue file: u16 offsets, string n runs to offset n+1 (root 0x04B8).
@@ -272,15 +272,15 @@ fn scoutReport(p: i32, a: *const E.Archive) void {
     const province = data_import.get_province(p);
     const army = (3 * @as(u32, province.native_cavalry) + province.native_infantry) / 2500;
     var b: E.Text(400) = .{};
-    _ = b.append(text_import.get_fixed_string(sttx.STR_THE_WEALTH_OF)).append(provName(p)).append(text_import.get_fixed_string(sttx.STR_IS))
+    _ = b.append(text_import.get_fixed_string(.the_wealth_of)).append(provName(p)).append(text_import.get_fixed_string(.is))
         .append(tableStr(WEALTH_WORDS, @min(province.treasure / 40, 3)))
-        .append(text_import.get_fixed_string(sttx.STR_THE_ARMY_IS)).append(tableStr(ARMY_WORDS, @min(army, 3))).append(text_import.get_fixed_string(sttx.STR_AND_THE_SOLDIERS_ARE_KNOWN))
+        .append(text_import.get_fixed_string(.the_army_is)).append(tableStr(ARMY_WORDS, @min(army, 3))).append(text_import.get_fixed_string(.and_the_soldiers_are_known))
         .append(tableStr(COURAGE_WORDS, province.courage / C.LEVEL_STEP));
     say(b.z(), 0, 0); // "The wealth of X is ..., the army is ..."
     prompt();
     blank(2);
     var g: E.Text(400) = .{};
-    _ = g.append(tableStr(ds.LEADER_NAMES, @intCast(p))).append(text_import.get_fixed_string(sttx.STR_THE_LEADER_OF)).append(provName(p)).append(text_import.get_fixed_string(sttx.STR_OFFERS_A_GREETING));
+    _ = g.append(tableStr(ds.LEADER_NAMES, @intCast(p))).append(text_import.get_fixed_string(.the_leader_of)).append(provName(p)).append(text_import.get_fixed_string(.offers_a_greeting));
     say(g.z(), 0, 0); // "Hannibal, the leader of Carthago, offers a greeting:"
 }
 
@@ -406,9 +406,9 @@ fn cleopatraIntro() void { // 0x62E6
     drawLove(&s_love2, 2, 0, 0);
     G.g_color = C.SCREEN_FILL;
     E.gfxFillRect(ANSWER_X0, ANSWER_Y0, ANSWER_X1, ANSWER_Y1);
-    say(text_import.get_fixed_string(sttx.STR_CLEOPATRA_ENTERTAINS_THE), E.COL_BLACK, 0);
+    say(text_import.get_fixed_string(.cleopatra_entertains_the), E.COL_BLACK, 0);
     blank(1);
-    say(text_import.get_fixed_string(sttx.STR_INFATUATED_WITH_THE), E.COL_BLACK, 0);
+    say(text_import.get_fixed_string(.infatuated_with_the), E.COL_BLACK, 0);
     blank(1);
     prompt();
     drawLove(&s_love2, 1, 0, 0);
@@ -426,7 +426,7 @@ fn cleopatraNight() void { // 0x63D4
     E.gfxFillRect(LEADER_X0, LEADER_Y0, LEADER_X1 + 2, LEADER_Y1 + 2); // portrait and its shadow
     drawLove(&s_love2, 2, 0, 0);
     G.g_text_color = E.COL_PROMPT;
-    E.textDrawCentered(E.dsStr(E.dsU16(ds.CONTINUE_PROMPT)), PROMPT_X, PROMPT_Y + 1);
+    E.textDrawCentered(text_import.get_fixed_string(.click_to_continue), PROMPT_X, PROMPT_Y + 1);
     E.gfxSaveRect(0, 0, E.SCR_W - 1, E.SCR_H - 1);
     E.uiWaitRelease();
     E.timerMark(0);
@@ -565,7 +565,7 @@ pub fn provinceEnter(i: i32, q: i32) bool {
                 leaderSays(&t, st);
                 blank(1);
                 delay(T_LONG_PAUSE);
-                say(text_import.get_fixed_string(sttx.STR_CLEOPATRA_CALLS_THE_GUARDS), E.COL_BLACK, 0);
+                say(text_import.get_fixed_string(.cleopatra_calls_the_guards), E.COL_BLACK, 0);
                 prompt();
             } else if (st == TALK_CLEO_NIGHT) cleopatraNight();
             if (st <= TALK_CLEO_LEAVE) {

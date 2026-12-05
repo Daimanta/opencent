@@ -211,6 +211,7 @@ const Menu = struct {
         return E.dsU16(s.m + ds.MENU_COLOR);
     }
     fn title(s: Menu) []const u8 {
+        if (s.m == SLOT_MENU) return s_slot_title; // set by pickSlot, translated
         return E.dsStr(E.dsU16(s.m + ds.MENU_TITLE));
     }
     fn n(s: Menu) i32 {
@@ -378,7 +379,7 @@ pub fn menuSelect(comptime T: type, m: u32) T {
 
 /// The "Click to continue" prompt text.
 fn prompt() []const u8 {
-    return E.dsStr(E.dsU16(ds.CONTINUE_PROMPT));
+    return text_import.get_fixed_string(.click_to_continue);
 }
 
 /// Shows a message in a box with "Click to continue" and waits.
@@ -515,11 +516,13 @@ fn scanSlots() void {
 }
 
 /// Shows the save-slot menu with the given title; returns the slot or MENU_CANCEL.
-fn pickSlot(title: u32) i32 {
+var s_slot_title: []const u8 = "";
+
+fn pickSlot(title: sttx.Id) i32 {
     scanSlots();
     E.gfxSaveRect(0, 0, E.SCR_W - 1, E.SCR_H - 1);
     E.gfxTargetBg();
-    E.dsW16(SLOT_MENU + ds.MENU_TITLE, @intCast(title));
+    s_slot_title = text_import.get_fixed_string(title);
     menuDraw(SLOT_MENU, .bevel);
     G.g_text_color = E.COL_BLACK;
     var i: i32 = 0;
@@ -531,7 +534,7 @@ fn pickSlot(title: u32) i32 {
 
 /// Save Game: pick a slot, edit its description, write N.CSV.
 fn saveGame() void { // root 0x7651
-    const slot = pickSlot(sttx.STR_SELECT_A_SAVE_POSITION);
+    const slot = pickSlot(.select_a_save_position);
     if (slot == E.MENU_CANCEL) return;
     const name = E.dsMut(SAVE_NAME); // 0x7876
     @memset(name[0..SAVE_NAME_LEN], 0);
@@ -539,33 +542,33 @@ fn saveGame() void { // root 0x7651
     const keep = @min(old.len, SAVE_NAME_LEN - 1);
     @memcpy(name[0..keep], old[0..keep]);
     G.g_text_color = C.ERASE_COLOR;
-    E.textDrawCentered(text_import.get_fixed_string(sttx.STR_SELECT_A_SAVE_POSITION), E.SCR_W / 2, SLOT_TITLE_Y);
+    E.textDrawCentered(text_import.get_fixed_string(.select_a_save_position), E.SCR_W / 2, SLOT_TITLE_Y);
     G.g_text_color = E.COL_WHITE;
-    E.textDrawCentered(text_import.get_fixed_string(sttx.STR_ENTER_A_GAME_DESCRIPTION), E.SCR_W / 2, SLOT_TITLE_Y);
+    E.textDrawCentered(text_import.get_fixed_string(.enter_a_game_description), E.SCR_W / 2, SLOT_TITLE_Y);
     G.g_color = C.PANEL_COLOR;
     G.g_text_color = E.COL_BLACK;
     if (!editLine(name[0 .. SAVE_NAME_LEN + 1], SLOT_X, SLOT_Y + SLOT_DY * slot, SAVE_NAME_LEN, SLOT_MAX_X)) return;
     if (name[0] == 0) {
-        const u = text_import.get_fixed_string(sttx.STR_UNTITLED);
+        const u = text_import.get_fixed_string(.untitled);
         @memcpy(name[0..u.len], u);
         name[u.len] = 0;
     }
     var fname: [8]u8 = undefined;
     if (!E.gameSaveFile(slotFile(&fname, slot)))
-        messageBox(text_import.get_fixed_string(sttx.STR_SAVE_FAILED_COULD_NOT_CREATE)); // "Save Failed\nCould not create file"
+        messageBox(text_import.get_fixed_string(.save_failed_could_not_create)); // "Save Failed\nCould not create file"
 }
 
 /// Load Game: pick a slot and load it.
 fn loadGame() void { // root 0x76E6
-    const slot = pickSlot(sttx.STR_SELECT_A_GAME_TO_LOAD);
+    const slot = pickSlot(.select_a_game_to_load);
     if (slot == E.MENU_CANCEL) return;
     if (E.dsU8(slotName(slot)) == 0) {
-        messageBox(text_import.get_fixed_string(sttx.STR_NO_SAVED_GAME_AT_THAT));
+        messageBox(text_import.get_fixed_string(.no_saved_game_at_that));
         return;
     }
     var fname: [8]u8 = undefined;
     if (!E.gameLoadFile(slotFile(&fname, slot)))
-        messageBox(text_import.get_fixed_string(sttx.STR_LOAD_FAILED_COULD_NOT_OPEN)); // "Load Failed\nCould not open file"
+        messageBox(text_import.get_fixed_string(.load_failed_could_not_open)); // "Load Failed\nCould not open file"
 }
 
 /// New Game: reloads the start state from CENT/NEWGAME.LZW.
@@ -608,7 +611,7 @@ fn fineTuning() void {
         const g: C.Game = @enumFromInt(gm);
         const t = E.dsMut(LEVEL_TITLE)[0..LEVEL_TITLE_SIZE];
         const game_name = E.dsStr(E.dsU16((Menu{ .m = M_FINE_TUNING }).item(gm)));
-        _ = E.join(t, &.{ game_name, text_import.get_fixed_string(sttx.STR_DIFFICULTY_MENU) });
+        _ = E.join(t, &.{ game_name, text_import.get_fixed_string(.difficulty_menu) });
         menuDraw(M_LEVEL, .bevel);
         menuHilite(M_LEVEL, E.difficulty(g), 1);
         const l = menuRun(M_LEVEL);
@@ -655,7 +658,7 @@ pub fn optionsMenu() bool {
             messageBox(E.join(&about, &.{ about_message, version }));
         },
         .difficulty => difficulty(),
-        .quit => quit = yesNo(text_import.get_fixed_string(sttx.STR_REALLY_QUIT)),
+        .quit => quit = yesNo(text_import.get_fixed_string(.really_quit)),
         .@"continue", .cancel, _ => {},
     }
     return quit or E.intro_vars.g_quit;

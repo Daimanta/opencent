@@ -1415,8 +1415,8 @@ fn loadGallery(a: *const E.Archive) void { // 0xBDD4
     if (y0 + s_est_h > E.SCR_H) s_est_h = E.SCR_H - y0;
     @memcpy(s_est[0 .. E.SCR_W * s_est_h], s_tmp[y0 * E.SCR_W ..][0 .. E.SCR_W * s_est_h]);
     E.picFree(&est);
-    if (E.picLoad(&s_gallery, a, text_import.get_fixed_string(sttx.STR_GALLERY1_CBM))) {
-        if (E.spritesLoad(&s_race2, a, text_import.get_fixed_string(sttx.STR_RACE2))) {
+    if (E.picLoad(&s_gallery, a, "gallery1.cbm")) {
+        if (E.spritesLoad(&s_race2, a, "race2")) {
             s_have_gallery = true;
         } else E.picFree(&s_gallery);
     }
@@ -1426,10 +1426,10 @@ fn loadGallery(a: *const E.Archive) void { // 0xBDD4
 fn loadAll() bool { // 0xBC45 + 0xBDD4
     var a: E.Archive = undefined;
     if (!E.arcOpen(&a, "MRACE")) return false;
-    const race_ok = E.spritesLoad(&s_race, &a, text_import.get_fixed_string(sttx.STR_RACE));
-    const laps_ok = E.spritesLoad(&s_laps, &a, text_import.get_fixed_string(sttx.STR_LAPS));
+    const race_ok = E.spritesLoad(&s_race, &a, "race");
+    const laps_ok = E.spritesLoad(&s_laps, &a, "laps");
     var ok = race_ok and laps_ok;
-    _ = E.spritesLoad(&s_med, &a, text_import.get_fixed_string(sttx.STR_MED));
+    _ = E.spritesLoad(&s_med, &a, "med");
     if (ok) {
         var i: i32 = 0;
         while (i < N_CHARIOTS) : (i += 1) {
@@ -1438,7 +1438,7 @@ fn loadAll() bool { // 0xBC45 + 0xBDD4
         }
     }
     loadGallery(&a);
-    if (ok and !E.picLoad(&s_circus, &a, text_import.get_fixed_string(sttx.STR_CIRCUS_CBM))) ok = false;
+    if (ok and !E.picLoad(&s_circus, &a, "circus.cbm")) ok = false;
     E.arcClose(&a);
     if (!ok) {
         freeSprites();
@@ -1468,7 +1468,7 @@ fn skulduggery() void { // 0xC760
         switch (r) {
             .bribe => blk: {
                 if (U16(ds.TALENTS) < BRIBE_COST) break :blk E.messageBox(tableStr(MSG_NO_TALENTS, 0));
-                if (U8(BRIBES) >= 3) break :blk E.messageBox(text_import.get_fixed_string(sttx.STR_ALL_OPPONENTS_BRIBED));
+                if (U8(BRIBES) >= 3) break :blk E.messageBox(text_import.get_fixed_string(.all_opponents_bribed));
                 W16(ds.TALENTS, U16(ds.TALENTS) - BRIBE_COST);
                 spent += BRIBE_COST;
                 var buf: E.Text(128) = .{};
@@ -1512,8 +1512,8 @@ fn betting() void { // 0xC8BE
         W16(TALENTS_LEFT, U16(ds.TALENTS) - U16(BET));
         showMoney(U16(TALENTS_LEFT));
         var buf: E.Text(80) = .{};
-        _ = buf.append(text_import.get_fixed_string(sttx.STR_YOUR_BET)).d(U16(BET)).append(text_import.get_fixed_string(sttx.STR_TALENTS_ODDS))
-            .d(U8(ODDS_BY_TYPE + @as(u32, @intCast(U8(CH(PLAYER, CF_TYPE)))))).append(text_import.get_fixed_string(sttx.STR_TO_1));
+        _ = buf.append(text_import.get_fixed_string(.your_bet)).d(U16(BET)).append(text_import.get_fixed_string(.talents_odds))
+            .d(U8(ODDS_BY_TYPE + @as(u32, @intCast(U8(CH(PLAYER, CF_TYPE)))))).append(text_import.get_fixed_string(.to_1));
         G.g_color = C.PANEL_COLOR;
         E.gfxFillRect(0x0A, 0x96, 0x91, 0xB4);
         E.textDrawCentered(buf.z(), 0x4E, 0x96);
@@ -1554,7 +1554,7 @@ fn chooseAndPrepare() bool {
             G.g_color = BACK;
             E.gfxFillRect(6, 0x59, 0x9D, 0xC7);
             roster(3);
-            E.messageBox(text_import.get_fixed_string(sttx.STR_EMPTY));
+            E.messageBox(text_import.get_fixed_string(.empty));
             break;
         }
         if (E.intro_vars.g_quit or E.yesNo(tableStr(MSG_SURE_NO_RACE, 0))) return false;
@@ -1592,7 +1592,7 @@ fn chooseAndPrepare() bool {
         showMoney(U16(TALENTS_LEFT));
         E.menuDraw(M_PREPARE, .panel);
         switch (E.menuSelect(Prepare, M_PREPARE)) {
-            .race => go = if (U16(BET) == 0 and U16(TALENTS_LEFT) != 0) E.yesNo(text_import.get_fixed_string(sttx.STR_YOU_HAVE_NOT_BET_RACE_ANYWAY)) else true,
+            .race => go = if (U16(BET) == 0 and U16(TALENTS_LEFT) != 0) E.yesNo(text_import.get_fixed_string(.you_have_not_bet_race_anyway)) else true,
             .skulduggery => skulduggery(),
             .bet => betting(),
             _ => if (E.yesNo(tableStr(MSG_SURE_NO_RACE, 0))) return false,
@@ -1634,9 +1634,9 @@ fn prepare() bool { // 0xC30E
     E.gfxSunkenBox(C.PANEL_COLOR, 0xC4, 0xB9, 0x138, 0xC1);
     E.fontSelect(FONT_HUD);
     G.g_text_color = E.COL_WHITE;
-    E.textDraw(text_import.get_fixed_string(sttx.STR_KEY_S), 7, 0xB5); // S(peed)
-    E.textDraw(text_import.get_fixed_string(sttx.STR_KEY_H), 0xBF, 0xB1); // H(orses)
-    E.textDraw(text_import.get_fixed_string(sttx.STR_KEY_C), 0xBF, 0xBA); // C(hariot)
+    E.textDraw(text_import.get_fixed_string(.key_s), 7, 0xB5); // S(peed)
+    E.textDraw(text_import.get_fixed_string(.key_h), 0xBF, 0xB1); // H(orses)
+    E.textDraw(text_import.get_fixed_string(.key_c), 0xBF, 0xBA); // C(hariot)
     E.fontSelect(ds.FONT_MAIN);
     hudSpeed();
     hudChariot();
@@ -1791,7 +1791,7 @@ fn summaryBox(s: []const u8) void { // 0xDFA4, one box
     G.g_text_color = E.COL_BLACK;
     E.textDrawCentered(s, cx, y0 + 7);
     G.g_text_color = E.COL_WHITE;
-    E.textDrawCentered(tableStr(ds.CONTINUE_PROMPT, 0), cx, y1 - lh - 5); // "Hit any key to continue"
+    E.textDrawCentered(text_import.get_fixed_string(.click_to_continue), cx, y1 - lh - 5);
     E.uiWaitClick();
     E.gfxCopyBg(x0, y0, x1, y1);
 }
@@ -1799,47 +1799,46 @@ fn summaryBox(s: []const u8) void { // 0xDFA4, one box
 /// The end-of-game summary: the career's battles, races, tribute and plunder, box by box.
 fn summary() void { // 0xDFA4
     var b: E.Text(1200) = .{};
-    const S = E.dsStr;
-    _ = b.append(S(sttx.STR_THE_MAKING_OF_A_CONQUEROR));
+    _ = b.append(text_import.get_fixed_string(.the_making_of_a_conqueror));
     if (U16(ds.ALLIES) != 0) {
-        _ = b.append(S(sttx.STR_SUCCESSFULLY_NEGOTIATED)).d(U16(ds.ALLIES)).append(S(sttx.STR_ALLIANCE));
-        if (U16(ds.ALLIES) != 1) _ = b.append(S(sttx.STR_PLURAL_S));
-        _ = b.append(S(sttx.STR_COMMA_NEWLINE));
+        _ = b.append(text_import.get_fixed_string(.successfully_negotiated)).d(U16(ds.ALLIES)).append(text_import.get_fixed_string(.alliance));
+        if (U16(ds.ALLIES) != 1) _ = b.append(text_import.get_fixed_string(.plural_s));
+        _ = b.append(text_import.get_fixed_string(.comma_newline));
     }
     const lost: u32 = @bitCast(@as(i32, E.dsS16(ds.BATTLES)) - E.dsS16(ds.VICTORIES));
-    _ = b.append(S(sttx.STR_WON)).d(U16(ds.VICTORIES)).append(S(sttx.STR_BATTLES_AND_LOST)).d(lost)
-        .append(S(sttx.STR_BATTLES_IN_WHICH)).d(U32(ds.ROMAN_LOSSES)).append(S(sttx.STR_LEGIONNAIRES_WERE_KILLED_AND)).d(U32(ds.ENEMY_LOSSES))
-        .append(S(sttx.STR_ENEMY_SOLDIERS_WERE_SLAIN));
+    _ = b.append(text_import.get_fixed_string(.won)).d(U16(ds.VICTORIES)).append(text_import.get_fixed_string(.battles_and_lost)).d(lost)
+        .append(text_import.get_fixed_string(.battles_in_which)).d(U32(ds.ROMAN_LOSSES)).append(text_import.get_fixed_string(.legionnaires_were_killed_and)).d(U32(ds.ENEMY_LOSSES))
+        .append(text_import.get_fixed_string(.enemy_soldiers_were_slain));
     const fb = E.dsU16(ds.FLEET_BATTLES);
     const fv = E.dsU16(ds.FLEET_VICTORIES);
     if (fb != 0) { // fleet battles
-        _ = b.append(S(sttx.STR_YOU));
-        if (fv != 0) _ = b.append(S(sttx.STR_WON_2)).d(fv).append(S(sttx.STR_FLEET_BATTLES_AND));
-        _ = b.append(S(sttx.STR_LOST));
+        _ = b.append(text_import.get_fixed_string(.you));
+        if (fv != 0) _ = b.append(text_import.get_fixed_string(.won_2)).d(fv).append(text_import.get_fixed_string(.fleet_battles_and));
+        _ = b.append(text_import.get_fixed_string(.lost));
         if (fv -% fb +% 1 == 0) {
-            _ = b.append(S(sttx.STR_ONE_FLEET_BATTLE));
+            _ = b.append(text_import.get_fixed_string(.one_fleet_battle));
         } else {
             if (fb == fv) {
-                _ = b.append(S(sttx.STR_NO));
+                _ = b.append(text_import.get_fixed_string(.no));
             } else _ = b.d(fb -% fv);
-            _ = b.append(S(sttx.STR_FLEET_BATTLES));
+            _ = b.append(text_import.get_fixed_string(.fleet_battles));
         }
-        _ = b.append(S(sttx.STR_IN_WHICH)).d(U32(ds.ROMAN_SHIPS_SUNK)).append(S(sttx.STR_OF_YOUR_SHIPS_WERE_SUNK_AND)).d(U32(ds.ENEMY_SHIPS_SUNK))
-            .append(S(sttx.STR_ENEMY_SHIPS_WERE_SUNK));
+        _ = b.append(text_import.get_fixed_string(.in_which)).d(U32(ds.ROMAN_SHIPS_SUNK)).append(text_import.get_fixed_string(.of_your_ships_were_sunk_and)).d(U32(ds.ENEMY_SHIPS_SUNK))
+            .append(text_import.get_fixed_string(.enemy_ships_were_sunk));
     }
     if (U16(ds.GAMES_HELD) != 0) { // games
-        _ = b.append(S(sttx.STR_YOU_SPONSORED)).d(U16(ds.GAMES_HELD)).append(S(sttx.STR_GAMES_ENTERED));
+        _ = b.append(text_import.get_fixed_string(.you_sponsored)).d(U16(ds.GAMES_HELD)).append(text_import.get_fixed_string(.games_entered));
         if (U16(RACES_ENTERED) != 0) {
             _ = b.d(U16(RACES_ENTERED));
-        } else _ = b.append(S(sttx.STR_NO_2));
-        _ = b.append(S(sttx.STR_RACES_WINNING));
+        } else _ = b.append(text_import.get_fixed_string(.no_2));
+        _ = b.append(text_import.get_fixed_string(.races_winning));
         if (U16(RACES_WON) != 0) {
             _ = b.d(U16(RACES_WON));
-        } else _ = b.append(S(sttx.STR_NONE_LOWER));
-        _ = b.append(S(sttx.STR_PERIOD_NEWLINES));
+        } else _ = b.append(text_import.get_fixed_string(.none_lower));
+        _ = b.append(text_import.get_fixed_string(.period_newlines));
     }
-    _ = b.append(S(sttx.STR_YOU_COLLECTED)).d(U32(ds.TRIBUTE_TOTAL)).append(S(sttx.STR_TALENTS_IN_TRIBUTE)).d(U32(BET_WINNINGS))
-        .append(S(sttx.STR_TALENTS_IN_BETS_AND)).d(U32(ds.PLUNDER_TOTAL)).append(S(sttx.STR_TALENTS_IN_PLUNDER));
+    _ = b.append(text_import.get_fixed_string(.you_collected)).d(U32(ds.TRIBUTE_TOTAL)).append(text_import.get_fixed_string(.talents_in_tribute)).d(U32(BET_WINNINGS))
+        .append(text_import.get_fixed_string(.talents_in_bets_and)).d(U32(ds.PLUNDER_TOTAL)).append(text_import.get_fixed_string(.talents_in_plunder));
     summaryBox(b.z());
     summaryBox(tableStr(EPILOGUE, 0)); // "The known world lies at your feet..."
 }

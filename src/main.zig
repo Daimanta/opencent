@@ -135,7 +135,6 @@ fn run(init: std.process.Init) !u8 {
         }
     }
     _ = E.uiInit();
-    E.dsW16(ds.CONTINUE_PROMPT, sttx.STR_CLICK_TO_CONTINUE); // mouse present, ovl1 0xB218
     E.rngSeed();
     const run_part = sys.getenv("CENT_RUN"); // tests: start a part directly
     if (run_part != null and std.mem.eql(u8, run_part.?, "end_summary")) {

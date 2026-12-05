@@ -163,7 +163,7 @@ fn card(slot: i32, g: i32, mine: bool) void { // 0xB71C
     if (E.dsU8(GL(g, GL_STYLE)) != STYLE_CAT and E.dsU8(GL(g, GL_NUMBER)) != 1) _ = name.append(E.roman(E.dsU8(GL(g, GL_NUMBER))));
     E.textDrawCentered(name.z(), x, y - 0x50);
     if (E.dsU8(GL(g, GL_WON)) != 0) {
-        E.textDrawCentered(text_import.get_fixed_string(sttx.STR_BOUTS_WON), x, y - 0x46);
+        E.textDrawCentered(text_import.get_fixed_string(.bouts_won), x, y - 0x46);
         E.textDrawCentered(E.roman(E.dsU8(GL(g, GL_WON))), x, y - 0x3C);
     }
     var frame: i32 = E.dsU8(GL(g, GL_KIND));
@@ -235,14 +235,14 @@ fn pick(list: *[N_OFFERS]u8) i32 { // 0xB50A
             return g;
         }
         E.menuHilite(M_TRAIN, r, 0);
-        E.messageBox(text_import.get_fixed_string(sttx.STR_YOU_CANNOT_AFFORD_SUCH_A));
+        E.messageBox(text_import.get_fixed_string(.you_cannot_afford_such_a));
     }
 }
 
 /// Chooses both gladiators (and pays for training); true when both are chosen.
 fn selectPair() bool { // 0xB3BB
     if (E.dsU16(ds.TALENTS) < 2 * TRAIN_COST) {
-        E.messageBox(text_import.get_fixed_string(sttx.STR_YOU_CANNOT_AFFORD_TWO_GLADIATORS));
+        E.messageBox(text_import.get_fixed_string(.you_cannot_afford_two_gladiators));
         return false;
     }
     const saved = E.dsU16(ds.TALENTS);
@@ -263,7 +263,7 @@ fn selectPair() bool { // 0xB3BB
         }
         card(@intCast(s), i, true);
     }
-    E.messageBox(text_import.get_fixed_string(sttx.STR_SELECT_A_GLADIATOR_FOR_YOU));
+    E.messageBox(text_import.get_fixed_string(.select_a_gladiator_for_you));
     const me = pick(&list);
     E.dsW8(MY_GLADIATOR, @intCast(me));
     if (me == NO_GLADIATOR) {
@@ -273,13 +273,13 @@ fn selectPair() bool { // 0xB3BB
     cardScreen();
     for (0..N_OFFERS) |s| card(@intCast(s), list[s], false);
     if (E.dsU16(ds.TALENTS) < TRAIN_COST) {
-        E.messageBox(text_import.get_fixed_string(sttx.STR_YOU_CANNOT_AFFORD_A_SECOND));
+        E.messageBox(text_import.get_fixed_string(.you_cannot_afford_a_second));
         E.dsW16(ds.TALENTS, saved);
         E.dsW8(GL(me, GL_STATUS), 0);
         releaseOffer(&list);
         return false;
     }
-    E.messageBox(text_import.get_fixed_string(sttx.STR_SELECT_A_GLADIATOR_TO_FIGHT));
+    E.messageBox(text_import.get_fixed_string(.select_a_gladiator_to_fight));
     const foe = pick(&list);
     E.dsW8(FOE_GLADIATOR, @intCast(foe));
     if (foe == NO_GLADIATOR) {
@@ -627,7 +627,7 @@ fn verdict(me: i32, foe: i32) void { // 0xBE1A
         }
         draw(&s_arena, 3, 0x4F, 0x14); // the thumbs (0xC2B4 + 3 * 14)
         crowdMeter(s_crowd);
-        E.messageBox(text_import.get_fixed_string(sttx.STR_THUMBS_UP_OR_DOWN));
+        E.messageBox(text_import.get_fixed_string(.thumbs_up_or_down));
         var up = false;
         var down = false;
         while (!up and !down and !E.intro_vars.g_quit) {
@@ -687,7 +687,7 @@ pub fn gladiatorShow() void { // ovl3 0xB110
     s_arena = .{};
     s_pset = .{};
     s_oset = .{};
-    if (!E.arcOpen(&a, "MGLAD")) return E.messageBox(text_import.get_fixed_string(sttx.STR_CANT_LOAD_GLADIATOR_GRAPHICS));
+    if (!E.arcOpen(&a, "MGLAD")) return E.messageBox(text_import.get_fixed_string(.cant_load_gladiator_graphics));
     s_btm_h = 0;
     if (E.picLoad(&pic, &a, "arenabtm.cbm")) { // background slot 4, root 0x13A6
         E.gfxExpandPic(&pic.pic, &s_tmp);
@@ -695,7 +695,7 @@ pub fn gladiatorShow() void { // ovl3 0xB110
         @memcpy(s_btm[0 .. E.SCR_W * s_btm_h], s_tmp[0 .. E.SCR_W * s_btm_h]);
         E.picFree(&pic);
     }
-    if (E.picLoad(&pic, &a, text_import.get_fixed_string(sttx.STR_COLOSEUM_CBM))) { // coloseum.cbm
+    if (E.picLoad(&pic, &a, "coloseum.cbm")) { // coloseum.cbm
         E.gfxTargetBg();
         G.g_color = E.COL_BLACK;
         E.gfxFillRect(0, 0, E.SCR_W - 1, E.SCR_H - 1);
@@ -704,12 +704,12 @@ pub fn gladiatorShow() void { // ovl3 0xB110
         E.picFree(&pic);
         E.gfxCopyBg(0, 0, E.SCR_W - 1, E.SCR_H - 1);
     }
-    if (s_btm_h == 0 or !E.spritesLoad(&s_show, &a, text_import.get_fixed_string(sttx.STR_SHOW)) or
-        !E.spritesLoad(&s_arena, &a, text_import.get_fixed_string(sttx.STR_ARENA)))
+    if (s_btm_h == 0 or !E.spritesLoad(&s_show, &a, "show") or
+        !E.spritesLoad(&s_arena, &a, "arena"))
     {
         freeAll();
         E.arcClose(&a);
-        return E.messageBox(text_import.get_fixed_string(sttx.STR_CANT_LOAD_GLADIATOR_GRAPHICS));
+        return E.messageBox(text_import.get_fixed_string(.cant_load_gladiator_graphics));
     }
     G.g_text_color = E.COL_WHITE;
     E.musicPlay(SONG_FANFARE);
@@ -731,7 +731,7 @@ pub fn gladiatorShow() void { // ovl3 0xB110
     const foe: i32 = E.dsU8(FOE_GLADIATOR);
     E.musicPlay(SONG_FIGHT);
     cardScreen();
-    E.textDrawCentered(text_import.get_fixed_string(sttx.STR_VERSUS), E.SCR_W / 2, 0x7D);
+    E.textDrawCentered(text_import.get_fixed_string(.versus), E.SCR_W / 2, 0x7D);
     card(5, me, true);
     card(3, foe, false);
     E.spritesFree(&s_show);
@@ -739,7 +739,7 @@ pub fn gladiatorShow() void { // ovl3 0xB110
     const o_ok = E.spritesLoad(&s_oset, &a, E.dsStr(E.dsU16(FOE_SETS + 2 * @as(u32, E.dsU8(GL(foe, GL_KIND)))))); // lman/lwimp/lcatN
     E.arcClose(&a);
     E.musicPlay(SONG_FANFARE);
-    E.messageBox(text_import.get_fixed_string(sttx.STR_BLANK_BEFORE_FIGHT));
+    E.messageBox(text_import.get_fixed_string(.blank_before_fight));
     if (p_ok and o_ok) {
         E.gfxTargetBg();
         G.g_color = E.COL_BLACK;
@@ -761,7 +761,7 @@ pub fn gladiatorShow() void { // ovl3 0xB110
         E.gfxTargetScreen();
     }
     E.musicStop();
-    E.messageBox(text_import.get_fixed_string(sttx.STR_BLANK_AFTER_FIGHT));
+    E.messageBox(text_import.get_fixed_string(.blank_after_fight));
     E.dsW8(GL(me, GL_STATUS), 0);
     E.dsW8(GL(foe, GL_STATUS), 0);
     freeAll();

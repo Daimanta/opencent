@@ -1075,7 +1075,7 @@ fn unitInfo(i: i32) void { // 0xDCA2
     var b: E.Text(160) = .{};
     if (u.type != .general) {
         E.gfxBevelBox(C.PANEL_COLOR, x0, 0x18, x0 + 0x46, 0x40);
-        _ = b.append(E.roman(@intCast(i))).append(if (u.side == 1) text_import.get_fixed_string(sttx.STR_UNIT) else tableStr(COHORT_WORD, 0));
+        _ = b.append(E.roman(@intCast(i))).append(if (u.side == 1) text_import.get_fixed_string(.unit) else tableStr(COHORT_WORD, 0));
         G.g_text_color = E.COL_WHITE;
         E.textDraw(b.z(), x0 + 5, 0x1D);
         var m: E.Text(160) = .{};
@@ -1083,7 +1083,7 @@ fn unitInfo(i: i32) void { // 0xDCA2
         E.textDraw(m.z(), x0 + 5, lh + 0x1D);
         if (u.state == .rout) {
             G.g_text_color = E.COL_PROMPT;
-            E.textDraw(text_import.get_fixed_string(sttx.STR_PANICKED), x0 + 5, 2 * lh + 0x1D);
+            E.textDraw(text_import.get_fixed_string(.panicked), x0 + 5, 2 * lh + 0x1D);
         } else {
             const lvl: u32 = @intCast(@divTrunc(@as(i32, u.morale), 25));
             G.g_text_color = E.dsU16(MORALE_COLOURS + 2 * lvl);
@@ -1095,8 +1095,8 @@ fn unitInfo(i: i32) void { // 0xDCA2
         _ = b.append(tableStr(GENERAL_WORD, 0));
     } else {
         const commander = data_import.get_commander(s_cmd);
-        _ = b.append(E.dsStr(commander.name_pointer)).append(text_import.get_fixed_string(sttx.STR_CHARISMA)).d(commander.charisma)
-        .append(text_import.get_fixed_string(sttx.STR_VOICE)).d(commander.voice);
+        _ = b.append(E.dsStr(commander.name_pointer)).append(text_import.get_fixed_string(.charisma)).d(commander.charisma)
+        .append(text_import.get_fixed_string(.voice)).d(commander.voice);
     }
     const s = b.z();
     const r = E.textBox(s, 0, 0, 0, 0);
@@ -1200,7 +1200,7 @@ fn meleeUnit(i: i32, o: u8) void { // 0xD818
     if (u.type == .general) return;
     const n = u.ord[0] & ORD_STEPS;
     var b: E.Text(96) = .{};
-    _ = b.append(tableStr(RELEASE_WORD, 0)).append(tableStr(COHORT_WORD, 0)).append(text_import.get_fixed_string(sttx.STR_SPACE)).append(E.roman(@intCast(i)));
+    _ = b.append(tableStr(RELEASE_WORD, 0)).append(tableStr(COHORT_WORD, 0)).append(text_import.get_fixed_string(.space)).append(E.roman(@intCast(i)));
     E.messageBox(b.z());
     if (u.state == .melee) {
         u.ord[0] &= ORD_DIR_MASK;
@@ -1220,7 +1220,7 @@ fn meleeUnit(i: i32, o: u8) void { // 0xD818
 fn retreatUnit(i: i32, o: u8) void { // 0xD7AC
     const u = unit(i);
     const n = u.ord[0] & ORD_STEPS;
-    E.messageBox(text_import.get_fixed_string(sttx.STR_RUN_AWAY));
+    E.messageBox(text_import.get_fixed_string(.run_away));
     if (u.state == .gone) return;
     if (u.state == .melee) u.state = .normal;
     rout(i);
@@ -1356,7 +1356,7 @@ fn commandScreen() bool { // 0xD1C8
             return true;
         },
         3 => { // Retreat
-            E.messageBox(text_import.get_fixed_string(sttx.STR_RUN_AWAY_RUN_AWAY));
+            E.messageBox(text_import.get_fixed_string(.run_away_run_away));
             var i: i32 = 1;
             while (i < N) : (i += 1) {
                 const u = unit(i);
@@ -1460,7 +1460,7 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
             province.manpower = @min(province.population, eleft);
             data_import.write_province(loc, province);
         }
-        const neighbours = data_import.get_neighbours(loc);
+        const neighbours = C.NEIGHBOURS[@intCast(loc)];
         for (0..C.N_NEIGHBOURS) |k| {
             const nb: i32 = neighbours[k];
             if (nb < C.N_PROVINCES) {
@@ -1486,12 +1486,12 @@ fn result(loc: i32, legion: i32) bool { // 0xE24A
     const S_ = E.dsStr;
     var b: E.Text(700) = .{};
     const commander = data_import.get_commander(s_cmd);
-    _ = b.append(tableStr(if (won) VICTORY_TITLE else DEFEAT_TITLE, 0)).append(S_(sttx.STR_THE_LEGIONNAIRES_OF)).append(lname).append(S_(sttx.STR_HAVE_MET_THE_ARMY_OF))
-        .append(tableStr(ds.PROVINCE_NAMES, A.home)).append(S_(sttx.STR_ON_THE_FIELD_OF_BATTLE)).append(tableStr(ds.LEADER_NAMES, A.home))
-        .append(S_(sttx.STR_S_ARMY_USED_THE)).append(tableStr(tactic(s_efor, s_etac), 0)).append(S_(sttx.STR_TACTIC_AGAINST_THE))
-        .append(tableStr(tactic(s_pfor, s_ptac), 0)).append(S_(sttx.STR_OF)).append(S_(commander.name_pointer)).append(S_(sttx.STR_AND_THE_OUTCOME_WAS))
-        .append(tableStr(if (won) VICTORY_TEXT else DEFEAT_TEXT, 0)).append(lname).append(S_(sttx.STR_VS)).append(tableStr(ds.PROVINCE_NAMES, A.home))
-        .append(S_(sttx.STR_CASUALTIES_SURVIVORS)); // "\nCasualties\nSurvivors"
+    _ = b.append(tableStr(if (won) VICTORY_TITLE else DEFEAT_TITLE, 0)).append(text_import.get_fixed_string(.the_legionnaires_of)).append(lname).append(text_import.get_fixed_string(.have_met_the_army_of))
+        .append(tableStr(ds.PROVINCE_NAMES, A.home)).append(text_import.get_fixed_string(.on_the_field_of_battle)).append(tableStr(ds.LEADER_NAMES, A.home))
+        .append(text_import.get_fixed_string(.s_army_used_the)).append(tableStr(tactic(s_efor, s_etac), 0)).append(text_import.get_fixed_string(.tactic_against_the))
+        .append(tableStr(tactic(s_pfor, s_ptac), 0)).append(text_import.get_fixed_string(.of)).append(S_(commander.name_pointer)).append(text_import.get_fixed_string(.and_the_outcome_was))
+        .append(tableStr(if (won) VICTORY_TEXT else DEFEAT_TEXT, 0)).append(lname).append(text_import.get_fixed_string(.vs)).append(tableStr(ds.PROVINCE_NAMES, A.home))
+        .append(text_import.get_fixed_string(.casualties_survivors)); // "\nCasualties\nSurvivors"
     const text = b.z();
     const r = E.textBox(text, E.textWidth(tableStr(DEFEAT_TEXT, 0)), 0, E.SCR_CX, E.SCR_CY);
     const x0: i32 = @as(i16, r.x0 -% 7);

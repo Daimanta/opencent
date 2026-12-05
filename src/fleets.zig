@@ -69,7 +69,7 @@ fn numLeft(v: u32, x: i32, y: i32) void { // 0x8ACA
 }
 /// The port of a province: its first neighbour if that is a sea, else NONE.
 fn seaOf(p: i32) i32 { // root 0x2A05
-    const n: i32 = data_import.get_neighbours(p)[0];
+    const n: i32 = C.NEIGHBOURS[@intCast(p)][0];
     return if (n >= C.FIRST_SEA and n != C.NONE) n else C.NONE;
 }
 
@@ -92,7 +92,7 @@ fn shipScreen(f: i32) void { // root 0x2A30
         const len = E.dsStr(E.dsU16(item)).len;
         const sp = std.mem.indexOfScalar(u8, s[0..len], ' ') orelse continue;
         var b: E.Text(SHIP_TEXT_SIZE) = .{};
-        _ = b.d(fleet.get_ship_number(@intCast(t))).append(text_import.get_fixed_string(sttx.STR_SHIPS_SUFFIX));
+        _ = b.d(fleet.get_ship_number(@intCast(t))).append(text_import.get_fixed_string(.ships_suffix));
         _ = b.z();
         @memcpy(s[sp + 1 ..][0 .. b.len + 1], b.buf[0 .. b.len + 1]);
     }
@@ -113,9 +113,9 @@ fn buyBox(t: i32) void { // root 0x2850
     E.gfxDrawPic(E.uiSprite(SPR_DOWN), 0x5A, 0x5B);
     G.g_text_color = E.COL_BLACK;
     E.textDraw(E.dsStr(shipType(t, 0)), 0x7C, BUY_TEXT_Y);
-    E.textDraw(text_import.get_fixed_string(sttx.STR_COST), 0xBE, BUY_TEXT_Y);
-    numLeft(E.dsU8(shipType(t, ds.SHIP_COST_OFF)), 0xD6, BUY_TEXT_Y);
-    E.textDraw(text_import.get_fixed_string(sttx.STR_AVAILABLE_TALENTS), 0x72, MONEY_Y);
+    E.textDraw(text_import.get_fixed_string(.cost), 0xBE, BUY_TEXT_Y);
+    numLeft(C.SHIP_COST[@intCast(t)], 0xD6, BUY_TEXT_Y);
+    E.textDraw(text_import.get_fixed_string(.available_talents), 0x72, MONEY_Y);
 }
 
 var s_released = true; // DS:0x12D2
@@ -148,7 +148,7 @@ fn buyShips(f: i32, t: i32, start: u32) void { // root 0x26CE
     const ti: usize = @intCast(t);
     E.gfxSaveRect(BUY_X0, BUY_Y0, BUY_X1, BUY_Y1);
     buyBox(t);
-    const cost: u32 = E.dsU8(shipType(t, ds.SHIP_COST_OFF));
+    const cost: u32 = C.SHIP_COST[@intCast(t)];
     var fleet = data_import.get_fleet(f);
     var cnt: u32 = fleet.get_ship_number(@intCast(t));
     var money: u32 = E.dsU16(ds.TALENTS);
@@ -197,7 +197,7 @@ pub fn buildFleet(p: i32) void { // root 0x2456
     var count: i32 = 0;
     var here: i32 = C.NONE;
     const sea = seaOf(p);
-    const port: u8 = data_import.get_neighbours(p)[0];
+    const port: u8 = C.NEIGHBOURS[@intCast(p)][0];
     var f: i32 = 0;
     while (f < C.N_ROMAN_FLEETS) : (f += 1) {
         if (data_import.get_fleet(f).exists()) count += 1;
@@ -220,12 +220,12 @@ pub fn buildFleet(p: i32) void { // root 0x2456
         const fleet = data_import.get_fleet(f);
         if (port == fleet.sea and fleet.exists()) enemy = true;
     }
-    const allowed: i32 = E.dsU8(ds.FLEET_LIMIT + @as(u32, E.dsU8(ds.RANK)));
-    if (sea == C.NONE) return E.messageBox(text_import.get_fixed_string(sttx.STR_THERE_IS_NO_OCEAN_HERE));
-    if (allowed == 0) return E.messageBox(text_import.get_fixed_string(sttx.STR_NO_FLEETS_AT_RANK)); // no fleets at this rank
-    if (enemy) return E.messageBox(text_import.get_fixed_string(sttx.STR_THE_ENEMY_FLEET_PREVENTS_ANY)); // enemy fleet blocks the port
-    if (count == C.N_ROMAN_FLEETS and here == C.NONE) return E.messageBox(text_import.get_fixed_string(sttx.STR_ALL_FLEETS_HAVE_BEEN_BUILT));
-    if (allowed <= count and here == C.NONE) return E.messageBox(text_import.get_fixed_string(sttx.STR_NO_MORE_FLEETS_AT_RANK));
+    const allowed: i32 = C.FLEET_LIMIT[E.dsU8(ds.RANK)];
+    if (sea == C.NONE) return E.messageBox(text_import.get_fixed_string(.there_is_no_ocean_here));
+    if (allowed == 0) return E.messageBox(text_import.get_fixed_string(.no_fleets_at_rank)); // no fleets at this rank
+    if (enemy) return E.messageBox(text_import.get_fixed_string(.the_enemy_fleet_prevents_any)); // enemy fleet blocks the port
+    if (count == C.N_ROMAN_FLEETS and here == C.NONE) return E.messageBox(text_import.get_fixed_string(.all_fleets_have_been_built));
+    if (allowed <= count and here == C.NONE) return E.messageBox(text_import.get_fixed_string(.no_more_fleets_at_rank));
     shipScreen(slot);
     var slot_fleet = data_import.get_fleet(slot);
     const old = slot_fleet.get_number_of_ships();
@@ -287,17 +287,17 @@ fn fleetRow(f: i32, y: i32) void { // root 0x2E94
     numRight(fleet.quinqueremes, COLUMN_QUIN, y);
     numRight(fleet.galleons, COLUMN_GAL, y);
     const i = fleet.legion;
-    E.textDrawCentered(if (!fleet.has_legion()) text_import.get_fixed_string(sttx.STR_NONE) else E.roman(data_import.get_legion(i).number), COLUMN_LEGION, y);
+    E.textDrawCentered(if (!fleet.has_legion()) text_import.get_fixed_string(.none) else E.roman(data_import.get_legion(i).number), COLUMN_LEGION, y);
     E.textDrawCentered(E.dsStr(E.dsU16(ds.UNIT_STATUS_NAMES + 2 * @as(u32, @intFromEnum(fleet.get_status())))), COLUMN_STATUS, y);
 }
 
 /// Shows the list of Roman fleets in a sea at the top of the map.
-fn localList(sea: i32, title: u32) void { // root 0x2DB0
+fn localList(sea: i32, title: ?sttx.Id) void { // root 0x2DB0
     var n = localFleets(sea);
     if (n == 0) return;
     if (!E.listShown()) {
         const lh: i32 = @as(i32, E.dsU8(ds.FONT_HEIGHT)) + 2;
-        var y: i32 = if (title != 0) lh + 5 else 5;
+        var y: i32 = if (title != null) lh + 5 else 5;
         n = @min(n, MAX_SHOWN);
         E.dsW8(M_SELECT + ds.MENU_COUNT, @intCast(n));
         const y1 = (n + 1) * lh + y + 7;
@@ -305,14 +305,14 @@ fn localList(sea: i32, title: u32) void { // root 0x2DB0
         E.gfxSaveRect(E.LIST_BAR_X0, 0, E.LIST_BAR_X1, y1);
         E.menuDraw(M_SELECT, .bevel);
         G.g_text_color = E.COL_BLACK;
-        E.textDraw(text_import.get_fixed_string(sttx.STR_TRIREMES_QUINQUEREMES), HEADER_X, y);
+        E.textDraw(text_import.get_fixed_string(.triremes_quinqueremes), HEADER_X, y);
         for (0..@intCast(n)) |k| {
             y += lh;
             fleetRow(s_local[k], y);
         }
     }
     G.g_text_color = E.COL_WHITE;
-    if (title != 0) E.textDrawCentered(E.dsStr(title), E.SCR_W / 2, E.LIST_TEXT_Y);
+    if (title) |t| E.textDrawCentered(text_import.get_fixed_string(t), E.SCR_W / 2, E.LIST_TEXT_Y);
     E.listOpened(E.dsS16(M_SELECT + ds.MENU_Y1));
 }
 
@@ -325,7 +325,7 @@ fn selectFleet(sea: i32) i32 { // root 0x2C6D
     n = @min(n, MAX_SHOWN);
     E.dsW8(M_SELECT + ds.MENU_COUNT, @intCast(n));
     if (n > 1 or data_import.get_fleet(s_local[0]).get_status() != .ready)
-        localList(sea, if (s_ready != 0) sttx.STR_SELECT_FLEET else 0);
+        localList(sea, if (s_ready != 0) .select_fleet else null);
     if (n > 1 and s_ready != 0) {
         E.menuActivate(M_SELECT);
         while (r == UNDECIDED and !E.intro_vars.g_quit) {
@@ -334,13 +334,13 @@ fn selectFleet(sea: i32) i32 { // root 0x2C6D
                 r = C.NONE;
             } else if (data_import.get_fleet(s_local[@intCast(k)]).get_status() == .ready) {
                 r = s_local[@intCast(k)];
-            } else E.messageBox(text_import.get_fixed_string(sttx.STR_FLEET_HAS_ALREADY_ACTED_THIS)); // already acted
+            } else E.messageBox(text_import.get_fixed_string(.fleet_has_already_acted_this)); // already acted
         }
         E.menuDim(M_SELECT);
     } else {
         r = s_local[0];
         if (data_import.get_fleet(r).get_status() != .ready) {
-            E.messageBox(E.dsStr(if (n > 1) sttx.STR_ALL_FLEETS_HERE_HAVE_ACTED else sttx.STR_FLEET_HAS_ALREADY_ACTED_THIS));
+            E.messageBox(text_import.get_fixed_string(if (n > 1) .all_fleets_here_have_acted else .fleet_has_already_acted_this));
             r = C.NONE;
         }
     }
@@ -353,7 +353,7 @@ fn fleetBar(f: i32) void { // root 0x2F58
     E.gfxSaveRect(E.LIST_BAR_X0, 0, E.LIST_BAR_X1, y1);
     E.gfxBevelBox(C.PANEL_COLOR, E.LIST_BAR_X0, 0, E.LIST_BAR_X1, y1);
     G.g_text_color = E.COL_BLACK;
-    E.textDraw(text_import.get_fixed_string(sttx.STR_TRIREMES_QUINQUEREMES), HEADER_X, E.LIST_TEXT_Y);
+    E.textDraw(text_import.get_fixed_string(.triremes_quinqueremes), HEADER_X, E.LIST_TEXT_Y);
     fleetRow(f, @as(i32, E.dsU8(ds.FONT_HEIGHT)) + E.dsU8(ds.FONT_LEADING) + 5);
 }
 
@@ -370,11 +370,11 @@ pub fn fleetListAll() void { // root 0x2FD4
     E.gfxSaveRect(E.LIST_BAR_X0, top, E.LIST_BAR_X1, bottom);
     E.gfxBevelBox(C.PANEL_COLOR, E.LIST_BAR_X0, top, E.LIST_BAR_X1, bottom);
     var b: E.Text(96) = .{};
-    _ = b.append(text_import.get_fixed_string(sttx.STR_COMPLETE_FLEET_LIST)).append(E.dsStr(E.dsU16(ds.CONTINUE_PROMPT)));
+    _ = b.append(text_import.get_fixed_string(.complete_fleet_list)).append(text_import.get_fixed_string(.click_to_continue));
     G.g_text_color = E.COL_WHITE;
     E.textDrawCentered(b.z(), E.SCR_W / 2, top + E.LIST_TEXT_Y);
     G.g_text_color = E.COL_BLACK;
-    E.textDraw(text_import.get_fixed_string(sttx.STR_TRIREMES_QUINQUEREMES), HEADER_X, (h + 3) * 2 + top);
+    E.textDraw(text_import.get_fixed_string(.triremes_quinqueremes), HEADER_X, (h + 3) * 2 + top);
     y += 2 * h;
     var f: i32 = 0;
     while (f < C.N_ROMAN_FLEETS) : (f += 1) {
@@ -416,11 +416,11 @@ fn moveFleet(f: i32) void { // root 0x2B3E
     var fleet = data_import.get_fleet(f);
     const loc: i32 = fleet.sea;
     var nb: [C.N_NEIGHBOURS]i32 = undefined;
-    const neighbours = data_import.get_neighbours(loc);
+    const neighbours = C.NEIGHBOURS[@intCast(loc)];
     for (&nb, 0..) |*n, k| {
         n.* = neighbours[k];
         if (n.* >= C.FIRST_SEA and n.* != C.NONE)
-            E.gfxDrawPic(E.uiSprite(SPR_TARGET), E.dsS16(ds.LOC_X(n.*)), E.dsS16(ds.LOC_Y(n.*)));
+            E.gfxDrawPic(E.uiSprite(SPR_TARGET), C.LOCATION_XY[@intCast(n.*)].x, C.LOCATION_XY[@intCast(n.*)].y);
     }
     var done = false;
     while (!done and !E.intro_vars.g_quit) {
