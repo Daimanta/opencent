@@ -19,6 +19,14 @@ const sttx = @import("translations/static.zig");
 
 const SAMPLE_RATE = 44100;
 
+/// No signal stack in the SDL build. The std's default is a 256 KB thread-local array, so every
+/// thread needs more than 256 KB of stack for its TLS; SDL2's PulseAudio driver starts a thread
+/// with exactly 256 KB, pthread_create fails, and SDL_Init then waits for that thread forever
+/// (no window appears). The only loss: no stack trace when a stack overflow faults.
+pub const std_options: std.Options = .{
+    .signal_stack_size = if (@import("build_options").headless) (std.Options{}).signal_stack_size else null,
+};
+
 /// Program name and version (the window title, --version).
 pub const TITLE = "OpenCent " ++ @import("build_options").version;
 
