@@ -17,6 +17,7 @@ var s_freq: u64 = 1;
 var s_mx: i32 = 160;
 var s_my: i32 = 100;
 var s_mb: i32 = 0;
+var s_mb_release: i32 = 0; // buttons to release at the next poll
 var s_scale: i32 = 3; // --scale N
 var s_full: bool = false; // --fullscreen
 var s_aspect: bool = true; // not --no-aspect
@@ -132,9 +133,14 @@ fn buttonBit(b: u8) i32 {
 }
 
 /// Handles window and input events; returns a key (or -1 to quit); also tracks the mouse.
+/// The game reads the buttons once per frame, so a press and release within one poll (a tap on
+/// a trackpad) would be lost: such a release waits until the next poll.
 pub fn platPollKey() i32 {
     var e: S.Event = undefined;
     var key: i32 = 0;
+    var pressed: i32 = 0; // buttons pressed during this poll
+    s_mb &= ~s_mb_release;
+    s_mb_release = 0;
     while (S.SDL_PollEvent(&e) != 0) {
         switch (e.type) {
             S.QUIT => return -1,
@@ -161,9 +167,15 @@ pub fn platPollKey() i32 {
             S.MOUSEBUTTONDOWN => {
                 s_mx = e.button.x;
                 s_my = toGameY(e.button.y);
-                s_mb |= buttonBit(e.button.button);
+                const bit = buttonBit(e.button.button);
+                s_mb |= bit;
+                pressed |= bit;
+                s_mb_release &= ~bit;
             },
-            S.MOUSEBUTTONUP => s_mb &= ~buttonBit(e.button.button),
+            S.MOUSEBUTTONUP => {
+                const bit = buttonBit(e.button.button);
+                if (pressed & bit != 0) s_mb_release |= bit else s_mb &= ~bit;
+            },
             else => {},
         }
     }
